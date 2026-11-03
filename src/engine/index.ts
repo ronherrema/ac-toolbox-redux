@@ -1,0 +1,20 @@
+// Engine entry point: importing this registers every library function.
+
+import './lib/lisp.js';
+import './lib/random.js';
+import './lib/series.js';
+import './lib/lines.js';
+import './lib/pitch.js';
+import './lib/chords.js';
+import './lib/rhythm.js';
+import './lib/arithmetic.js';
+import './lib/lists.js';
+import './lib/inspection.js';
+
+export { Ctx, Environment } from './context.js';
+export { evaluate, evalText, evalAll, apply } from './eval.js';
+export { readOne, readAll } from './reader.js';
+export { AcError, formatError } from './errors.js';
+export { allDefs, lookupFn, signature } from './define.js';
+export { print, type Value } from './values.js';
+export { Rng } from './rng.js';

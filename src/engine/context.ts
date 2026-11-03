@@ -1,0 +1,35 @@
+import { Rng } from './rng.js';
+import { defaultPrefs, type Prefs } from './symbols.js';
+import type { ObjV, Value } from './values.js';
+
+/** Everything that lives between makes: named objects, global variables, preferences. */
+export class Environment {
+  objects = new Map<string, ObjV>();
+  globals = new Map<string, Value>();
+  /** Functions defined with defun. */
+  userFns = new Map<string, Value>();
+  prefs: Prefs = defaultPrefs();
+
+  getObject(name: string): ObjV | undefined {
+    return this.objects.get(name.toLowerCase());
+  }
+
+  setObject(obj: ObjV) {
+    this.objects.set(obj.name.toLowerCase(), obj);
+  }
+}
+
+/** The context of one evaluation (one make, one REPL line). */
+export class Ctx {
+  rng: Rng;
+  env: Environment;
+  /** The section's event count once known; read by (from-number). */
+  fromNumber?: number;
+  /** Recursion guard for user functions. */
+  depth = 0;
+
+  constructor(env: Environment, seed?: number) {
+    this.env = env;
+    this.rng = new Rng(seed);
+  }
+}

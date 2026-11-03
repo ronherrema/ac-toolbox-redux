@@ -1,0 +1,90 @@
+// Runs every example from the function reference whose functions exist so far.
+// Each must evaluate without error; examples that need unbuilt functions or
+// objects defined elsewhere are counted, not failed.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { AcError, Ctx, Environment, evaluate, formatError, lookupFn, readOne } from '../../src/engine/index.js';
+import type { Value } from '../../src/engine/values.js';
+
+interface Example { entry: string; n: number; expr: string }
+const examples: Example[] = JSON.parse(
+  readFileSync(new URL('../../fixtures/reference-examples.json', import.meta.url), 'utf8'),
+);
+
+const SPECIAL = new Set(['quote', 'function', 'lambda', 'if', 'when', 'unless', 'cond', 'and', 'or', 'progn', 'let', 'let*', 'setf', 'setq', 'defun']);
+
+/** Every function name called in a form (head symbols), skipping quoted data. */
+function calledNames(form: Value, out = new Set<string>()): Set<string> {
+  if (form.t !== 'list' || form.items.length === 0) return out;
+  const [head, ...rest] = form.items;
+  if (head.t === 'sym') {
+    if (head.name === 'quote') return out;
+    if (head.name === 'function') {
+      const f = rest[0];
+      if (f?.t === 'sym') out.add(f.name); else if (f) calledNames(f, out);
+      return out;
+    }
+    if (head.name === 'lambda' || head.name === 'defun') {
+      for (const b of rest.slice(head.name === 'defun' ? 2 : 1)) calledNames(b, out);
+      return out;
+    }
+    if (head.name === 'let' || head.name === 'let*') {
+      const binds = rest[0];
+      if (binds?.t === 'list') for (const b of binds.items) if (b.t === 'list' && b.items[1]) calledNames(b.items[1], out);
+      for (const b of rest.slice(1)) calledNames(b, out);
+      return out;
+    }
+    if (!SPECIAL.has(head.name)) out.add(head.name);
+  } else calledNames(head, out);
+  for (const r of rest) calledNames(r, out);
+  return out;
+}
+
+interface Result { entry: string; n: number; expr: string; status: 'ok' | 'pending' | 'needs-objects' | 'error'; detail?: string }
+
+/** Examples the reference itself says end in an error message. */
+const EXPECTED_ERRORS = new Set(['generate-range#5', 'make-chord#8', 'make-chord#9']);
+
+const results: Result[] = examples.map((ex) => {
+  let form: Value;
+  try { form = readOne(ex.expr); } catch (e) {
+    return { ...ex, status: 'error', detail: 'read: ' + formatError(e, ex.expr) };
+  }
+  const missing = [...calledNames(form)].filter((n) => !lookupFn(n));
+  if (missing.length) return { ...ex, status: 'pending', detail: missing.join(' ') };
+  try {
+    evaluate(form, new Ctx(new Environment(), 12345));
+    if (EXPECTED_ERRORS.has(`${ex.entry}#${ex.n}`)) return { ...ex, status: 'error', detail: 'expected an error but it ran' };
+    return { ...ex, status: 'ok' };
+  } catch (e) {
+    const msg = formatError(e, ex.expr);
+    if (EXPECTED_ERRORS.has(`${ex.entry}#${ex.n}`) && e instanceof AcError) return { ...ex, status: 'ok' };
+    if (e instanceof AcError && /Unknown name/.test(msg)) return { ...ex, status: 'needs-objects', detail: msg };
+    if (e instanceof AcError && /phase \d/.test(msg)) return { ...ex, status: 'pending', detail: msg };
+    return { ...ex, status: 'error', detail: msg };
+  }
+});
+
+// Coverage summary for tracking progress between phases.
+const count = (s: Result['status']) => results.filter((r) => r.status === s).length;
+const missingFns = new Map<string, number>();
+for (const r of results) {
+  if (r.status !== 'pending' || !r.detail || r.detail.includes(':')) continue;
+  for (const n of r.detail.split(' ')) missingFns.set(n, (missingFns.get(n) ?? 0) + 1);
+}
+writeFileSync(
+  new URL('../../fixtures/reference-coverage.json', import.meta.url),
+  JSON.stringify({
+    total: results.length, ok: count('ok'), pending: count('pending'),
+    needsObjects: count('needs-objects'), errors: count('error'),
+    mostWanted: [...missingFns.entries()].sort((x, y) => y[1] - x[1]).slice(0, 40),
+    errorsDetail: results.filter((r) => r.status === 'error'),
+  }, null, 1),
+);
+
+describe('reference examples', () => {
+  it(`run without error where their functions exist (${count('ok')} ok, ${count('pending')} pending, ${count('needs-objects')} need objects)`, () => {
+    const errs = results.filter((r) => r.status === 'error').map((r) => `${r.entry} #${r.n}: ${r.detail}\n    ${r.expr}`);
+    expect(errs).toEqual([]);
+  });
+});
