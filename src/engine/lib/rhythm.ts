@@ -89,3 +89,16 @@ define({
   },
 });
 
+
+define({
+  name: 'midi-articulation', kind: 'tool', family: 'rhythm', optional: ['ms'],
+  summary: 'Reports, or sets, the ms subtracted from every note on playback (helps repeated notes).',
+  impl: (a, ctx) => {
+    if (given(a.ms)) {
+      const ms = once(a.ms, ctx, 'ms').v;
+      if (ms < 0) throw new AcError('midi-articulation must not be negative');
+      ctx.env.prefs.articulation = ms;
+    }
+    return num(ctx.env.prefs.articulation ?? 0, true);
+  },
+});

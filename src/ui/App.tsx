@@ -1,0 +1,376 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AcError, Ctx, Environment, evalAll, formatError, makeObject, print, removeObject, Rng,
+  type ObjectRecord, type SectionOutput, type StockpileMode,
+} from '../engine/index.js';
+import { toEvents } from '../engine/midi/events.js';
+import { writeMidi } from '../engine/midi/write.js';
+import { Player } from '../io/player.js';
+import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, savedPort, savePort, type PortInfo } from '../io/webmidi.js';
+import { ExprField } from './components/ExprField.js';
+import { PianoRoll } from './components/PianoRoll.js';
+import { exampleEnv } from './examples.js';
+import { loadEnv, saveEnv } from './storage.js';
+
+type Draft = ObjectRecord;
+type FieldErr = { field?: string; message: string } | null;
+
+const DS_FIELDS: { key: string; label: string; multiline: boolean; hint: string }[] = [
+  { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per beat, e.g. 100 or (bpm 120)' },
+  { key: 'number', label: 'Number', multiline: false, hint: 'events, e.g. 60 or (until-time 10)' },
+  { key: 'rhythm', label: 'Rhythm', multiline: true, hint: 'multiples of the clock; negative = rest' },
+  { key: 'pitch', label: 'Pitch', multiline: true, hint: "MIDI numbers or c4, d#4, ef4; a list = chord" },
+  { key: 'velocity', label: 'Velocity', multiline: true, hint: '0-127 or ppp ... fff' },
+  { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  { key: 'delay', label: 'Delay', multiline: false, hint: 'seconds before the first note (optional)' },
+];
+
+const STOCK_FIELDS: Record<StockpileMode, { key: string; label: string; multiline: boolean; hint: string }[]> = {
+  specify: [{ key: 'values', label: 'Values', multiline: true, hint: 'values separated by spaces: c3 d3 64 (60 64 67)' }],
+  generate: [
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many values' },
+    { key: 'generator', label: 'Generator', multiline: true, hint: 'e.g. (series-value c4 b4)' },
+  ],
+  construct: [{ key: 'expression', label: 'Expression', multiline: true, hint: 'a tool returning a list, e.g. (multiple-bandwidths 1 10 20 25)' }],
+};
+
+function uniqueName(env: Environment, base: string) {
+  for (let i = 1; ; i++) if (!env.records.has(`${base}${i}`)) return `${base}${i}`;
+}
+
+const isSection = (o: unknown): o is SectionOutput => !!o && Array.isArray((o as SectionOutput).notes);
+
+function download(bytes: Uint8Array, name: string) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/midi' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function App() {
+  const initial = useMemo(() => loadEnv() ?? { env: exampleEnv(), selected: 'section1' }, []);
+  const env = useRef(initial.env).current;
+  const [version, setVersion] = useState(0);
+  const bump = () => setVersion((v) => v + 1);
+
+  const [selected, setSelected] = useState<string | undefined>(initial.selected);
+  const [draft, setDraft] = useState<Draft | undefined>(() => (initial.selected ? env.records.get(initial.selected) : undefined));
+  const [err, setErr] = useState<FieldErr>(null);
+  const [notice, setNotice] = useState<string>('');
+  const [filter, setFilter] = useState('');
+  const [seedText, setSeedText] = useState('');
+  const [selection, setSelection] = useState<[number, number] | undefined>();
+  const [loop, setLoop] = useState(false);
+  const [format, setFormat] = useState<0 | 1>(1);
+  const [tempoText, setTempoText] = useState('');
+
+  // MIDI
+  const [ports, setPorts] = useState<PortInfo[]>([]);
+  const [portId, setPortId] = useState<string>('');
+  const [playing, setPlaying] = useState(false);
+  const player = useRef<Player>();
+
+  // REPL
+  const [replText, setReplText] = useState('');
+  const [replLog, setReplLog] = useState<{ input: string; out: string; error?: boolean }[]>([]);
+
+  const record = selected ? env.records.get(selected) : undefined;
+  const section = record && isSection(record.output) ? record.output : undefined;
+
+  useEffect(() => { saveEnv(env, selected); }, [version, selected, env]);
+
+  useEffect(() => {
+    setSeedText(record?.seed !== undefined ? String(record.seed) : '');
+    const clock = section?.clock;
+    setTempoText(clock ? String(Math.round((60000 / clock) * 1000) / 1000) : '120');
+    setSelection(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, record?.seed]);
+
+  const select = (name: string) => {
+    const r = env.records.get(name.toLowerCase());
+    setSelected(r?.name.toLowerCase());
+    setDraft(r ? structuredClone(r) : undefined);
+    setErr(null);
+    setNotice('');
+  };
+
+  const newObject = (type: 'data-section' | 'stockpile') => {
+    const name = uniqueName(env, type === 'data-section' ? 'section' : 'stockpile');
+    const d: Draft = type === 'data-section'
+      ? { name, type, input: { clock: '100', number: '20', rhythm: '1', pitch: '(random-value c3 c5)', velocity: 'mf', channel: '1', delay: '' } }
+      : { name, type, mode: 'specify', input: { values: 'c4 d4 e4 f4 g4' } };
+    setSelected(undefined);
+    setDraft(d);
+    setErr(null);
+    setNotice('New object: edit the fields, then Make.');
+  };
+
+  const make = (useSeed: boolean, patch?: { key: string; value: string }) => {
+    if (!draft) return;
+    // Cmd-Enter can arrive before React has applied the last keystroke.
+    const draftNow: Draft = patch ? { ...draft, input: { ...draft.input, [patch.key]: patch.value } } : draft;
+    let seed: number | undefined;
+    if (useSeed) {
+      const s = Number(seedText);
+      if (!Number.isInteger(s) || s < 0) { setErr({ message: 'The seed must be a whole number' }); return; }
+      seed = s >>> 0;
+    }
+    try {
+      const { record: made, staled } = makeObject(env, draftNow, seed ?? Rng.freshSeed());
+      setErr(null);
+      const out = made.output;
+      setNotice(
+        (isSection(out)
+          ? `Made ${made.name}: ${out.count} events, ${out.notes.length} notes, ${(out.duration / 1000).toFixed(2)} s.`
+          : `Made ${made.name}: ${(out as { values: unknown[] }).values.length} values.`) +
+        (staled.length ? ` Now out of date: ${staled.join(', ')}.` : ''),
+      );
+      setSelected(made.name.toLowerCase());
+      setDraft(structuredClone(made));
+      bump();
+    } catch (e) {
+      setErr({ field: e instanceof AcError ? e.field : undefined, message: formatError(e, e instanceof AcError && e.field ? draftNow.input[e.field] : undefined) });
+      setNotice('');
+    }
+  };
+
+  const remove = () => {
+    if (!record || !confirm(`Remove ${record.name}?`)) return;
+    removeObject(env, record.name);
+    setSelected(undefined); setDraft(undefined); bump();
+  };
+
+  const connectMidi = useCallback(async () => {
+    try {
+      await requestAccess();
+      const ps = listOutputs();
+      setPorts(ps);
+      const saved = savedPort();
+      const pick = ps.find((p) => p.id === saved) ?? ps[0];
+      if (pick) setPortId(pick.id);
+      onPortsChanged(() => setPorts(listOutputs()));
+      if (!ps.length) setNotice('No MIDI outputs found. On a Mac, enable the IAC Driver in Audio MIDI Setup, then reload.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const stop = useCallback(() => { player.current?.stop(); setPlaying(false); }, []);
+
+  const play = () => {
+    if (!section) { setNotice('Make the section first.'); return; }
+    const out = portId ? getOutput(portId) : undefined;
+    if (!out) { setNotice(midiSupported() ? 'Choose a MIDI output at the top right first.' : 'This browser has no Web MIDI. Use Chrome, Edge or Firefox.'); return; }
+    player.current?.stop();
+    player.current = new Player(out);
+    const { events } = toEvents(section.notes, { articulation: env.prefs.articulation ?? 0 });
+    player.current.play(events, {
+      from: selection?.[0], to: selection?.[1], loop: loop && !!selection,
+      onEnd: () => setPlaying(false),
+    });
+    setPlaying(true);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') stop(); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); player.current?.stop(); };
+  }, [stop]);
+
+  const exportMidi = () => {
+    if (!section || !record) return;
+    const bpm = Number(tempoText);
+    if (!(bpm > 0)) { setErr({ message: 'Tempo must be a positive number of beats per minute' }); return; }
+    const { bytes, warnings } = writeMidi(section.notes, { format, bpm, name: record.name, articulation: 0 });
+    download(bytes, `${record.name}.mid`);
+    setNotice(`Exported ${record.name}.mid (format ${format}, ${bpm} bpm).${warnings.length ? ' ' + warnings.join('. ') + '.' : ''}`);
+  };
+
+  const runRepl = (current?: string) => {
+    const text = (current ?? replText).trim();
+    if (!text) return;
+    try {
+      const v = evalAll(text, new Ctx(env));
+      setReplLog((l) => [...l.slice(-49), { input: text, out: print(v) }]);
+    } catch (e) {
+      setReplLog((l) => [...l.slice(-49), { input: text, out: formatError(e, text), error: true }]);
+    }
+    setReplText('');
+    bump();
+  };
+
+  const setInput = (key: string, v: string) => setDraft((d) => (d ? { ...d, input: { ...d.input, [key]: v } } : d));
+  const fields = draft?.type === 'data-section' ? DS_FIELDS : draft ? STOCK_FIELDS[draft.mode ?? 'specify'] : [];
+  const dirty = !!draft && (!record || JSON.stringify(draft.input) !== JSON.stringify(record.input) || draft.name !== record.name || draft.mode !== record.mode);
+
+  const records = [...env.records.values()]
+    .filter((r) => r.name.toLowerCase().includes(filter.toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  void version;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>Data Sections</h1>
+        <div className="topbar-right">
+          <label className="inline">
+            Middle C
+            <select
+              value={env.prefs.middleC}
+              onChange={(e) => {
+                env.prefs.middleC = Number(e.target.value) as 3 | 4;
+                for (const [k, r] of env.records) if (r.output) env.records.set(k, { ...r, stale: true });
+                setNotice('Pitch names changed meaning: remake objects that use them.');
+                bump();
+              }}
+            >
+              <option value={4}>c4 = 60</option>
+              <option value={3}>c3 = 60</option>
+            </select>
+          </label>
+          {ports.length ? (
+            <label className="inline">
+              MIDI out
+              <select value={portId} onChange={(e) => { setPortId(e.target.value); savePort(e.target.value); }}>
+                {ports.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+          ) : (
+            <button onClick={connectMidi} disabled={!midiSupported()} title={midiSupported() ? '' : 'Use Chrome, Edge or Firefox'}>
+              Connect MIDI
+            </button>
+          )}
+        </div>
+      </header>
+
+      <nav className="objects" aria-label="Objects">
+        <div className="new-buttons">
+          <button onClick={() => newObject('data-section')}>+ Data section</button>
+          <button onClick={() => newObject('stockpile')}>+ Stockpile</button>
+        </div>
+        <input className="filter" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter objects" />
+        <ul>
+          {records.map((r) => (
+            <li key={r.name}>
+              <button className={`obj ${r.name.toLowerCase() === selected ? 'active' : ''}`} onClick={() => select(r.name)}>
+                <span className="obj-name">{r.name}</span>
+                <span className="badges">
+                  <span className="badge">{r.type === 'data-section' ? 'section' : 'stockpile'}</span>
+                  {!r.output && <span className="badge warn">specified</span>}
+                  {r.stale && <span className="badge warn" title="An object it uses was remade">stale</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <main className="editor" aria-label="Object editor">
+        {draft ? (
+          <>
+            <div className="row">
+              <label className="field-label" htmlFor="obj-name">Name</label>
+              <input id="obj-name" className="name-input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value.trim() })} />
+              {draft.type === 'stockpile' && (
+                <select
+                  aria-label="Stockpile mode"
+                  value={draft.mode}
+                  onChange={(e) => {
+                    const mode = e.target.value as StockpileMode;
+                    const input = Object.fromEntries(STOCK_FIELDS[mode].map((f) => [f.key, draft.input[f.key] ?? '']));
+                    setDraft({ ...draft, mode, input });
+                  }}
+                >
+                  <option value="specify">Specify</option>
+                  <option value="generate">Generate</option>
+                  <option value="construct">Construct</option>
+                </select>
+              )}
+            </div>
+            {fields.map((f) => (
+              <div className={`field ${err?.field === f.key ? 'has-error' : ''}`} key={`${draft.type}-${draft.mode}-${f.key}`}>
+                <label className="field-label">{f.label}</label>
+                <div className="field-body">
+                  <ExprField
+                    value={draft.input[f.key] ?? ''}
+                    onChange={(v) => setInput(f.key, v)}
+                    onSubmit={(text) => make(false, { key: f.key, value: text })}
+                    placeholder={f.hint}
+                    multiline={f.multiline}
+                    ariaLabel={f.label}
+                  />
+                  {err?.field === f.key && <div className="error" role="alert">{err.message}</div>}
+                </div>
+              </div>
+            ))}
+            {err && !err.field && <div className="error" role="alert">{err.message}</div>}
+            {draft.comment && <p className="comment">{draft.comment}</p>}
+
+            <div className="actions">
+              <button className="primary" onClick={() => make(false)} title="Cmd/Ctrl-Enter">Make</button>
+              <label className="inline seed">
+                Seed
+                <input value={seedText} onChange={(e) => setSeedText(e.target.value)} inputMode="numeric" aria-label="Seed" />
+              </label>
+              <button onClick={() => make(true)} disabled={!seedText}>Make with this seed</button>
+              {record && <button className="quiet" onClick={remove}>Remove</button>}
+              {dirty && record && <span className="hint">Unmade changes</span>}
+            </div>
+            {notice && <p className="notice" aria-live="polite">{notice}</p>}
+          </>
+        ) : (
+          <p className="empty">Choose an object or create one.</p>
+        )}
+      </main>
+
+      <section className="output" aria-label="Output">
+        {section && record ? (
+          <>
+            <div className="transport">
+              {playing
+                ? <button className="primary" onClick={stop} title="Esc">Stop</button>
+                : <button className="primary" onClick={play}>{selection ? 'Play selection' : 'Play'}</button>}
+              <label className="inline"><input type="checkbox" checked={loop} disabled={!selection} onChange={(e) => setLoop(e.target.checked)} /> Loop</label>
+              <span className="spacer" />
+              <label className="inline">Tempo <input className="short" value={tempoText} onChange={(e) => setTempoText(e.target.value)} aria-label="Export tempo in bpm" /></label>
+              <select value={format} onChange={(e) => setFormat(Number(e.target.value) as 0 | 1)} aria-label="MIDI file format">
+                <option value={1}>Format 1</option>
+                <option value={0}>Format 0</option>
+              </select>
+              <button onClick={exportMidi}>Export .mid</button>
+            </div>
+            <PianoRoll
+              notes={section.notes}
+              duration={section.duration}
+              prefs={env.prefs}
+              position={() => player.current?.position()}
+              selection={selection}
+              onSelect={setSelection}
+            />
+            <p className="info">
+              {record.name}: {section.count} events, {section.notes.length} notes, {(section.duration / 1000).toFixed(2)} s, seed {record.seed}
+              {record.stale ? ' · out of date' : ''}
+            </p>
+          </>
+        ) : record && record.output ? (
+          <div className="values">
+            <h2>{record.name}</h2>
+            <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values })}</p>
+          </div>
+        ) : (
+          <p className="empty">Make a data section to see it here.</p>
+        )}
+
+        <div className="repl">
+          <div className="repl-log" aria-live="polite">
+            {replLog.map((l, i) => (
+              <div key={i}><span className="mono prompt">&gt; {l.input}</span><div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
+            ))}
+          </div>
+          <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} multiline={false} placeholder="Try an expression, e.g. (for-example (walk 60 (rv -3 3)))" ariaLabel="Expression to evaluate" />
+        </div>
+      </section>
+    </div>
+  );
+}

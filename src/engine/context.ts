@@ -1,9 +1,13 @@
 import { Rng } from './rng.js';
 import { defaultPrefs, type Prefs } from './symbols.js';
 import type { ObjV, Value } from './values.js';
+import type { ObjectRecord } from './objects.js';
 
 /** Everything that lives between makes: named objects, global variables, preferences. */
 export class Environment {
+  /** Object definitions and their made outputs, by lower-case name. */
+  records = new Map<string, ObjectRecord>();
+  /** Published values that expressions can refer to by name. */
   objects = new Map<string, ObjV>();
   globals = new Map<string, Value>();
   /** Functions defined with defun. */

@@ -3,6 +3,8 @@
 export interface Prefs {
   /** Octave number of middle C (MIDI 60): 4 (default, c4 = 60) or 3 (c3 = 60). */
   middleC: 3 | 4;
+  /** ms subtracted from every note on playback (midi-articulation); default 0 */
+  articulation?: number;
 }
 
 export const defaultPrefs = (): Prefs => ({ middleC: 4 });

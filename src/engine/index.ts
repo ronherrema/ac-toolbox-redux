@@ -18,3 +18,6 @@ export { AcError, formatError } from './errors.js';
 export { allDefs, lookupFn, signature } from './define.js';
 export { print, type Value } from './values.js';
 export { Rng } from './rng.js';
+export { makeObject, specifyObject, removeObject, republishAll, referencedNames, type ObjectRecord, type ObjectType, type StockpileMode } from './objects.js';
+export { makeDataSection, DATA_SECTION_FIELDS, type DataSectionInput } from './sections/data.js';
+export { type Note, type SectionOutput, pitchesOf } from './sections/types.js';

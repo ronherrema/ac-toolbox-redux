@@ -5,6 +5,8 @@ export class AcError extends Error {
   span?: Span;
   /** The function or form being evaluated when the error happened. */
   where?: string;
+  /** The object field the error came from (rhythm, pitch, ...), when known. */
+  field?: string;
   constructor(message: string, span?: Span, where?: string) {
     super(message);
     this.name = 'AcError';

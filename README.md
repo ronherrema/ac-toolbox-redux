@@ -1,21 +1,51 @@
 # data-sections
 
 A private browser rebuild of the data-section side of an algorithmic composition
-toolbox, producing MIDI. This repository currently holds **phase 1: the engine core**
-(no UI yet). See the build spec doc for the full plan.
+toolbox, producing MIDI. This repository holds **phases 1 and 2**: the engine core, data
+sections, stockpiles, MIDI file export, Web MIDI playback and a first interface.
+See the build spec doc for the full plan.
 
-## Run it
+## Run the app
 
 ```bash
 npm install
-npm test             # golden values, engine tests, reference examples
+npm run dev          # then open http://localhost:5173 in Chrome, Edge or Firefox
+```
+
+1. Click **Connect MIDI** (top right) and allow access. On a Mac, enable the IAC Driver in
+   Audio MIDI Setup first, then pick its bus and route it to an instrument in Logic or Ableton.
+2. Pick an object on the left, edit its fields, press **Make** (or Cmd/Ctrl-Enter in a field).
+3. **Play** / **Stop** (Esc). Drag across the piano roll to play just a range; tick **Loop**.
+4. **Export .mid** writes format 1 (one track per channel) or format 0. The tempo defaults
+   to the section's clock as a metronome mark, so one clock unit = one beat.
+
+Work is saved in the browser automatically (environment files come in phase 4). Web MIDI
+needs `localhost` or https; Safari has no Web MIDI.
+
+## Developer commands
+
+```bash
+npm test             # golden values, engine, sections, MIDI, player, reference examples
 npm run typecheck
+npm run build        # static site in dist/
 npm run repl         # interactive: type expressions, e.g. (for-example (walk c4 (rv -5 5) c2 c6))
 npm run repl -- "(for-example (make-chord '(60 62 64 65 67 69 71) 3) :number 6)"
 npm run extract-examples   # regenerate fixtures/reference-examples.json
 ```
 
-Node 20+ is enough; nothing here needs a browser.
+The engine, REPL and tests need only Node 20+; the app needs a browser.
+
+## What phase 2 adds
+
+| Part | File |
+| --- | --- |
+| Data section make algorithm (column order, rests, chords, until-time, from-number, delay, field errors) | `src/engine/sections/data.ts` |
+| Object records, make/specify, stale marking, stockpiles (specify, generate, construct) | `src/engine/objects.ts` |
+| Note events (chords split, overlaps resolved, offs before ons, articulation) | `src/engine/midi/events.ts` |
+| MIDI file writer (format 0/1, 480 ppq) and reader | `src/engine/midi/write.ts`, `read.ts` |
+| Look-ahead scheduler, stop with All Notes Off, selection and loop | `src/io/player.ts` |
+| Web MIDI ports | `src/io/webmidi.ts` |
+| Interface: object list, editors with bracket matching, piano roll, transport, export, REPL | `src/ui/` |
 
 ## What phase 1 contains
 
@@ -45,10 +75,15 @@ Toolbox functions so far: `random-value` (rv), `random-choice` (rc), `series-val
 - `tests/golden/` — values printed in the tutorial, which must match exactly (10 pass; the
   `convert sine-shape` one waits for shapes in phase 3).
 - `tests/engine.test.ts` — reader, typing, seeds, generator behaviour, error messages.
+- `tests/section.test.ts` — the data section against the tutorial (the p. 51 rest example gives
+  exactly 33 notes in the printed order), seeds, field errors, stockpiles, stale marking.
+- `tests/midi.test.ts` — round trips through the writer and reader at several tempos; exported
+  files were also checked with an independent parser (Python `mido`).
+- `tests/player.test.ts` — the scheduler with a fake clock: timestamps, stop, loop.
 - `tests/reference/` — runs all 2,435 examples extracted from the function reference.
   An example passes if it evaluates without error; examples that call functions not built yet,
   or objects defined in other examples, are counted as pending. Progress is written to
-  `fixtures/reference-coverage.json` (phase 1: 180 run, 0 errors).
+  `fixtures/reference-coverage.json` (now 185 run, 0 errors).
 
 ## Decisions made while building
 
