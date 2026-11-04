@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AcError, Ctx, Environment, evalAll, formatError, makeObject, print, removeObject, Rng,
-  lookupFn, signature, type ObjectRecord, type SectionOutput, type StockpileMode, type Value,
+  lookupFn, signature, type ObjectMode, type ObjectRecord, type ObjectType, type SectionOutput, type Value,
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
@@ -12,6 +12,7 @@ import { PianoRoll } from './components/PianoRoll.js';
 import { exampleEnv } from './examples.js';
 import { loadEnv, saveEnv, type ProjectState } from './storage.js';
 import { ProjectBar } from './components/ProjectBar.js';
+import { LineCanvas, parseNumbers } from './components/LineCanvas.js';
 
 type Draft = ObjectRecord;
 const ROLL_KEY = 'data-sections.piano-roll';
@@ -27,7 +28,8 @@ const DS_FIELDS: { key: string; label: string; multiline: boolean; hint: string 
   { key: 'delay', label: 'Delay', multiline: false, hint: 'seconds before the first note (optional)' },
 ];
 
-const STOCK_FIELDS: Record<StockpileMode, { key: string; label: string; multiline: boolean; hint: string }[]> = {
+type Field = { key: string; label: string; multiline: boolean; hint: string };
+const STOCK_FIELDS: Record<'specify' | 'generate' | 'construct', Field[]> = {
   specify: [{ key: 'values', label: 'Values', multiline: true, hint: 'values separated by spaces: c3 d3 64 (60 64 67)' }],
   generate: [
     { key: 'number', label: 'Number', multiline: false, hint: 'how many values' },
@@ -35,6 +37,61 @@ const STOCK_FIELDS: Record<StockpileMode, { key: string; label: string; multilin
   ],
   construct: [{ key: 'expression', label: 'Expression', multiline: true, hint: 'a tool returning a list, e.g. (multiple-bandwidths 1 10 20 25)' }],
 };
+
+const SHAPE_FIELDS: Record<'draw' | 'specify' | 'generate', Field[]> = {
+  draw: [],
+  specify: [{ key: 'values', label: 'Values', multiline: true, hint: 'points of the line, e.g. 0 100 50 (stretched to any length)' }],
+  generate: [
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many points' },
+    { key: 'generator', label: 'Generator', multiline: true, hint: 'e.g. (walk 50 (rv -5 5))' },
+  ],
+};
+
+const MASK_FIELDS: Record<'draw' | 'specify' | 'generate', Field[]> = {
+  draw: [],
+  specify: [
+    { key: 'top', label: 'Top', multiline: true, hint: 'points of the upper line, e.g. 50 100 50' },
+    { key: 'bottom', label: 'Bottom', multiline: true, hint: 'points of the lower line, e.g. 40 0 20' },
+  ],
+  generate: [
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many points' },
+    { key: 'top', label: 'Top', multiline: true, hint: 'generator for the upper line' },
+    { key: 'bottom', label: 'Bottom', multiline: true, hint: 'generator for the lower line' },
+  ],
+};
+
+const MODES: Partial<Record<ObjectType, { value: ObjectMode; label: string }[]>> = {
+  stockpile: [{ value: 'specify', label: 'Specify' }, { value: 'generate', label: 'Generate' }, { value: 'construct', label: 'Construct' }],
+  shape: [{ value: 'draw', label: 'Draw' }, { value: 'specify', label: 'Specify' }, { value: 'generate', label: 'Generate' }],
+  mask: [{ value: 'draw', label: 'Draw' }, { value: 'specify', label: 'Specify' }, { value: 'generate', label: 'Generate' }],
+};
+
+function fieldsFor(d: Draft | undefined): Field[] {
+  if (!d) return [];
+  if (d.type === 'data-section') return DS_FIELDS;
+  const table = (d.type === 'stockpile' ? STOCK_FIELDS : d.type === 'shape' ? SHAPE_FIELDS : MASK_FIELDS) as Record<string, Field[]>;
+  return table[d.mode ?? 'specify'] ?? [];
+}
+
+const BADGE: Record<ObjectType, string> = { 'data-section': 'section', stockpile: 'stockpile', shape: 'shape', mask: 'mask' };
+
+/** Points of a made shape or mask, or undefined for other objects. */
+function linesOf(r: ObjectRecord | undefined): number[][] | undefined {
+  const o = r?.output as { points?: number[]; top?: number[]; bottom?: number[] } | undefined;
+  if (!o) return undefined;
+  if (o.points) return [o.points];
+  if (o.top && o.bottom) return [o.top, o.bottom];
+  return undefined;
+}
+
+function madeSummary(r: ObjectRecord): string {
+  const out = r.output;
+  if (isSection(out)) return `${out.count} events, ${out.notes.length} notes, ${(out.duration / 1000).toFixed(2)} s`;
+  const o = out as { values?: unknown[]; points?: number[]; top?: number[] };
+  if (o.points) return `${o.points.length} points`;
+  if (o.top) return `${o.top.length} points per line`;
+  return `${o.values?.length ?? 0} values`;
+}
 
 function uniqueName(env: Environment, base: string) {
   for (let i = 1; ; i++) if (!env.records.has(`${base}${i}`)) return `${base}${i}`;
@@ -121,11 +178,13 @@ export function App() {
     setNotice('');
   };
 
-  const newObject = (type: 'data-section' | 'stockpile') => {
-    const name = uniqueName(env, type === 'data-section' ? 'section' : 'stockpile');
+  const newObject = (type: ObjectType) => {
+    const name = uniqueName(env, BADGE[type]);
     const d: Draft = type === 'data-section'
       ? { name, type, input: { clock: '100', number: '20', rhythm: '1', pitch: '(random-value c3 c5)', velocity: 'mf', channel: '1', delay: '' } }
-      : { name, type, mode: 'specify', input: { values: 'c4 d4 e4 f4 g4' } };
+      : type === 'stockpile' ? { name, type, mode: 'specify', input: { values: 'c4 d4 e4 f4 g4' } }
+      : type === 'shape' ? { name, type, mode: 'draw', input: { values: '0 50 100 50' } }
+      : { name, type, mode: 'draw', input: { top: '60 100 60', bottom: '40 0 40' } };
     setSelected(undefined);
     setDraft(d);
     setErr(null);
@@ -146,10 +205,9 @@ export function App() {
       const { record: made, staled } = makeObject(env, draftNow, seed ?? Rng.freshSeed());
       setErr(null);
       const out = made.output;
+      void out;
       setNotice(
-        (isSection(out)
-          ? `Made ${made.name}: ${out.count} events, ${out.notes.length} notes, ${(out.duration / 1000).toFixed(2)} s.`
-          : `Made ${made.name}: ${(out as { values: unknown[] }).values.length} values.`) +
+        `Made ${made.name}: ${madeSummary(made)}.` +
         (staled.length ? ` Now out of date: ${staled.join(', ')}.` : ''),
       );
       setSelected(made.name.toLowerCase());
@@ -228,7 +286,11 @@ export function App() {
   };
 
   const setInput = (key: string, v: string) => setDraft((d) => (d ? { ...d, input: { ...d.input, [key]: v } } : d));
-  const fields = draft?.type === 'data-section' ? DS_FIELDS : draft ? STOCK_FIELDS[draft.mode ?? 'specify'] : [];
+  const fields = fieldsFor(draft);
+  const [activeLine, setActiveLine] = useState(0);
+  const drawing = draft && (draft.type === 'shape' || draft.type === 'mask') && draft.mode === 'draw';
+  const draftLines = draft?.type === 'shape' ? [parseNumbers(draft.input.values)] : draft?.type === 'mask' ? [parseNumbers(draft.input.top), parseNumbers(draft.input.bottom)] : [];
+  const madeLines = linesOf(record);
   const dirty = !!draft && (!record || JSON.stringify(draft.input) !== JSON.stringify(record.input) || draft.name !== record.name || draft.mode !== record.mode);
 
   const records = [...env.records.values()]
@@ -292,6 +354,8 @@ export function App() {
         <div className="new-buttons">
           <button onClick={() => newObject('data-section')}>+ Data section</button>
           <button onClick={() => newObject('stockpile')}>+ Stockpile</button>
+          <button onClick={() => newObject('shape')}>+ Shape</button>
+          <button onClick={() => newObject('mask')}>+ Mask</button>
         </div>
         <input className="filter" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter objects" />
         <ul>
@@ -300,7 +364,7 @@ export function App() {
               <button className={`obj ${r.name.toLowerCase() === selected ? 'active' : ''}`} onClick={() => select(r.name)}>
                 <span className="obj-name">{r.name}</span>
                 <span className="badges">
-                  <span className="badge">{r.type === 'data-section' ? 'section' : 'stockpile'}</span>
+                  <span className="badge">{BADGE[r.type]}</span>
                   {!r.output && <span className="badge warn">specified</span>}
                   {r.stale && <span className="badge warn" title="An object it uses was remade">stale</span>}
                 </span>
@@ -316,19 +380,19 @@ export function App() {
             <div className="row">
               <label className="field-label" htmlFor="obj-name">Name</label>
               <input id="obj-name" className="name-input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value.trim() })} />
-              {draft.type === 'stockpile' && (
+              {MODES[draft.type] && (
                 <select
-                  aria-label="Stockpile mode"
+                  aria-label="Mode"
                   value={draft.mode}
                   onChange={(e) => {
-                    const mode = e.target.value as StockpileMode;
-                    const input = Object.fromEntries(STOCK_FIELDS[mode].map((f) => [f.key, draft.input[f.key] ?? '']));
+                    const mode = e.target.value as ObjectMode;
+                    // Keep the text of fields that exist in both modes; draw and specify share theirs.
+                    const keys = draft.type === 'mask' && mode === 'draw' ? ['top', 'bottom'] : draft.type === 'shape' && mode === 'draw' ? ['values'] : fieldsFor({ ...draft, mode }).map((f) => f.key);
+                    const input = Object.fromEntries(keys.map((k) => [k, draft.input[k] ?? '']));
                     setDraft({ ...draft, mode, input });
                   }}
                 >
-                  <option value="specify">Specify</option>
-                  <option value="generate">Generate</option>
-                  <option value="construct">Construct</option>
+                  {MODES[draft.type]!.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </select>
               )}
             </div>
@@ -344,10 +408,29 @@ export function App() {
                     multiline={f.multiline}
                     ariaLabel={f.label}
                   />
-                  {err?.field === f.key && <div className="error" role="alert">{err.message}</div>}
+                  {err?.field === f.key && <div className="error" role="alert">{err?.message}</div>}
                 </div>
               </div>
             ))}
+            {drawing && (
+              <div className="draw">
+                {draft.type === 'mask' && (
+                  <div className="segmented" role="radiogroup" aria-label="Line to draw">
+                    {['Top', 'Bottom'].map((l, i) => (
+                      <button key={l} role="radio" aria-checked={activeLine === i} className={activeLine === i ? 'on' : ''} onClick={() => setActiveLine(i)}>{l}</button>
+                    ))}
+                  </div>
+                )}
+                <LineCanvas
+                  lines={draftLines}
+                  active={draft.type === 'mask' ? activeLine : 0}
+                  ariaLabel={`Drawing area for ${draft.name}`}
+                  onDraw={(i, pts) => setInput(draft.type === 'shape' ? 'values' : i === 0 ? 'top' : 'bottom', pts.join(' '))}
+                />
+                <p className="hint">Drag across the area to draw{draft.type === 'mask' ? ' the chosen line' : ''}; values run 0–100. Make stores the drawing.</p>
+                {(err?.field === 'values' || err?.field === 'top' || err?.field === 'bottom') && <div className="error" role="alert">{err.message}</div>}
+              </div>
+            )}
             {err && !err.field && <div className="error" role="alert">{err.message}</div>}
             {draft.comment && <p className="comment">{draft.comment}</p>}
 
@@ -375,7 +458,9 @@ export function App() {
         {record && record.output && !section && (
           <div className="values">
             <h2>{record.name}</h2>
-            <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values })}</p>
+            {madeLines
+              ? <LineCanvas lines={madeLines} height={120} ariaLabel={`${record.type} ${record.name}`} />
+              : <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values })}</p>}
           </div>
         )}
         <div className="repl">
@@ -414,7 +499,7 @@ export function App() {
               <button onClick={exportMidi}>Export .mid</button>
             </>
           ) : (
-            <><p className="info">{record?.type === 'stockpile' ? 'Stockpiles have no piano roll; their values are shown on the right.' : 'Make a data section to see its piano roll here.'}</p><span className="spacer" /></>
+            <><p className="info">{record && record.type !== 'data-section' ? `A ${BADGE[record.type]} has no piano roll; it is shown on the right.` : 'Make a data section to see its piano roll here.'}</p><span className="spacer" /></>
           )}
           <button
             className="chevron"
