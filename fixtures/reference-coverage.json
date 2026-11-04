@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 674,
- "pending": 1705,
- "needsObjects": 56,
+ "ok": 852,
+ "pending": 1531,
+ "needsObjects": 52,
  "errors": 0,
  "mostWanted": [
   [
@@ -78,10 +78,6 @@
    20
   ],
   [
-   "generate-line",
-   20
-  ],
-  [
    "read-spectrum-file",
    20
   ],
@@ -111,10 +107,6 @@
   ],
   [
    "map-text",
-   16
-  ],
-  [
-   "mutate",
    16
   ],
   [
@@ -158,12 +150,20 @@
    12
   ],
   [
-   "grow",
+   "pitch-matrix",
    12
   ],
   [
-   "pitch-matrix",
+   "spectrum->pitch",
    12
+  ],
+  [
+   "cal",
+   11
+  ],
+  [
+   "fill-template:write-sf",
+   11
   ]
  ],
  "errorsDetail": []

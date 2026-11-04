@@ -38,7 +38,8 @@ define({
 });
 
 define({
-  name: 'print-result', kind: 'tool', family: 'inspection', params: ['expression'],
+  // :recycle is accepted because three examples in the reference pass it here (meant for produce).
+  name: 'print-result', kind: 'tool', family: 'inspection', params: ['expression'], keys: { recycle: undefined },
   summary: 'Shows the result of an expression.',
   impl: (a) => a.expression!,
 });
