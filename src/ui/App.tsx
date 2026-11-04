@@ -324,7 +324,26 @@ export function App() {
         )}
       </main>
 
-      <section className="output" aria-label="Output">
+      <aside className="side" aria-label="Values and expressions">
+        {record && record.output && !section && (
+          <div className="values">
+            <h2>{record.name}</h2>
+            <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values })}</p>
+          </div>
+        )}
+        <div className="repl">
+          <h2>Expressions</h2>
+          <div className="repl-log" aria-live="polite">
+            {replLog.length === 0 && <p className="empty">Evaluate any expression here, e.g. (for-example (walk 60 (rv -3 3)))</p>}
+            {replLog.map((l, i) => (
+              <div key={i}><span className="mono prompt">&gt; {l.input}</span><div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
+            ))}
+          </div>
+          <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
+        </div>
+      </aside>
+
+      <section className="roll-panel" aria-label="Piano roll and playback">
         {section && record ? (
           <>
             <div className="transport">
@@ -332,6 +351,10 @@ export function App() {
                 ? <button className="primary" onClick={stop} title="Esc">Stop</button>
                 : <button className="primary" onClick={play}>{selection ? 'Play selection' : 'Play'}</button>}
               <label className="inline"><input type="checkbox" checked={loop} disabled={!selection} onChange={(e) => setLoop(e.target.checked)} /> Loop</label>
+              <p className="info">
+                {record.name}: {section.count} events, {section.notes.length} notes, {(section.duration / 1000).toFixed(2)} s, seed {record.seed}
+                {record.stale ? ' · out of date' : ''}
+              </p>
               <span className="spacer" />
               <label className="inline">Tempo <input className="short" value={tempoText} onChange={(e) => setTempoText(e.target.value)} aria-label="Export tempo in bpm" /></label>
               <select value={format} onChange={(e) => setFormat(Number(e.target.value) as 0 | 1)} aria-label="MIDI file format">
@@ -348,28 +371,10 @@ export function App() {
               selection={selection}
               onSelect={setSelection}
             />
-            <p className="info">
-              {record.name}: {section.count} events, {section.notes.length} notes, {(section.duration / 1000).toFixed(2)} s, seed {record.seed}
-              {record.stale ? ' · out of date' : ''}
-            </p>
           </>
-        ) : record && record.output ? (
-          <div className="values">
-            <h2>{record.name}</h2>
-            <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values })}</p>
-          </div>
         ) : (
-          <p className="empty">Make a data section to see it here.</p>
+          <p className="empty">{record?.type === 'stockpile' ? 'Stockpiles have no piano roll; their values are shown on the right.' : 'Make a data section to see its piano roll here.'}</p>
         )}
-
-        <div className="repl">
-          <div className="repl-log" aria-live="polite">
-            {replLog.map((l, i) => (
-              <div key={i}><span className="mono prompt">&gt; {l.input}</span><div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
-            ))}
-          </div>
-          <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} multiline={false} placeholder="Try an expression, e.g. (for-example (walk 60 (rv -3 3)))" ariaLabel="Expression to evaluate" />
-        </div>
       </section>
     </div>
   );
