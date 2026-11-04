@@ -13,6 +13,7 @@ import { exampleEnv } from './examples.js';
 import { loadEnv, saveEnv } from './storage.js';
 
 type Draft = ObjectRecord;
+const ROLL_KEY = 'data-sections.piano-roll';
 type FieldErr = { field?: string; message: string } | null;
 
 const DS_FIELDS: { key: string; label: string; multiline: boolean; hint: string }[] = [
@@ -69,6 +70,13 @@ export function App() {
   const [portId, setPortId] = useState<string>('');
   const [playing, setPlaying] = useState(false);
   const player = useRef<Player>();
+
+  // Piano roll visibility, remembered per browser.
+  const [rollHidden, setRollHidden] = useState<boolean>(() => { try { return localStorage.getItem(ROLL_KEY) === 'hidden'; } catch { return false; } });
+  const toggleRoll = () => setRollHidden((h) => {
+    try { localStorage.setItem(ROLL_KEY, h ? 'shown' : 'hidden'); } catch { /* private mode */ }
+    return !h;
+  });
 
   // REPL
   const [replText, setReplText] = useState('');
@@ -210,7 +218,7 @@ export function App() {
   void version;
 
   return (
-    <div className="app">
+    <div className={`app ${rollHidden ? 'roll-hidden' : ''}`}>
       <header className="topbar">
         <h1>Data Sections</h1>
         <div className="topbar-right">
@@ -344,9 +352,18 @@ export function App() {
       </aside>
 
       <section className="roll-panel" aria-label="Piano roll and playback">
-        {section && record ? (
-          <>
-            <div className="transport">
+        <div className="transport">
+          <button
+            className="disclosure"
+            aria-expanded={!rollHidden}
+            aria-controls="piano-roll"
+            onClick={() => toggleRoll()}
+            title={rollHidden ? 'Show the piano roll' : 'Hide the piano roll'}
+          >
+            <span aria-hidden="true">{rollHidden ? '\u25B8' : '\u25BE'}</span> Piano roll
+          </button>
+          {section && record ? (
+            <>
               {playing
                 ? <button className="primary" onClick={stop} title="Esc">Stop</button>
                 : <button className="primary" onClick={play}>{selection ? 'Play selection' : 'Play'}</button>}
@@ -362,7 +379,13 @@ export function App() {
                 <option value={0}>Format 0</option>
               </select>
               <button onClick={exportMidi}>Export .mid</button>
-            </div>
+            </>
+          ) : (
+            <p className="info">{record?.type === 'stockpile' ? 'Stockpiles have no piano roll; their values are shown on the right.' : 'Make a data section to see its piano roll here.'}</p>
+          )}
+        </div>
+        {!rollHidden && section && (
+          <div id="piano-roll" className="roll-body">
             <PianoRoll
               notes={section.notes}
               duration={section.duration}
@@ -371,9 +394,7 @@ export function App() {
               selection={selection}
               onSelect={setSelection}
             />
-          </>
-        ) : (
-          <p className="empty">{record?.type === 'stockpile' ? 'Stockpiles have no piano roll; their values are shown on the right.' : 'Make a data section to see its piano roll here.'}</p>
+          </div>
         )}
       </section>
     </div>
