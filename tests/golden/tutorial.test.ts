@@ -13,6 +13,10 @@ describe('golden values from the tutorial', () => {
     expect(ev('(convert sine-shape 10 40 80)')).toBe('(60 73 80 78 68 54 43 40 46 59)');
   });
 
+  it('convert-to-lookup-table with line-shape (function reference)', () => {
+    expect(ev('(convert-to-lookup-table line-shape 1 10 40 80)')).toBe('(1 40 2 44 3 49 4 53 5 58 6 62 7 67 8 71 9 76 10 80)');
+  });
+
   it('multiple-bandwidths (p. 36)', () => {
     expect(ev('(multiple-bandwidths 1 10 20 25)')).toBe('(1 2 3 4 5 6 7 8 9 10 20 21 22 23 24 25)');
   });

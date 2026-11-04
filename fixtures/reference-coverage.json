@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 573,
- "pending": 1823,
- "needsObjects": 39,
+ "ok": 674,
+ "pending": 1705,
+ "needsObjects": 56,
  "errors": 0,
  "mostWanted": [
   [
@@ -60,10 +60,6 @@
   [
    "anything",
    26
-  ],
-  [
-   "lookup",
-   22
   ],
   [
    "spectrum->window",
@@ -142,10 +138,6 @@
    14
   ],
   [
-   "make-lookup-table",
-   14
-  ],
-  [
    "act-if",
    13
   ],
@@ -158,11 +150,19 @@
    13
   ],
   [
-   "take-one",
-   13
+   "gather-until",
+   12
   ],
   [
-   "read-permutation",
+   "get-length",
+   12
+  ],
+  [
+   "grow",
+   12
+  ],
+  [
+   "pitch-matrix",
    12
   ]
  ],

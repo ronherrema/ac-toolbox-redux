@@ -235,3 +235,47 @@ define({
     return n.isInt ? int(Math.floor(ctx.rng.float() * n.v)) : float(ctx.rng.float() * n.v);
   },
 });
+
+// ---- more predicates and list functions used in examples ----
+
+const numPred = (name: string, f: (x: number) => boolean) =>
+  define({ name, kind: 'lisp', family: 'lisp', params: ['x'], impl: (a, ctx) => bool(f(toNum(a.x!, ctx, name).v)) });
+numPred('evenp', (x) => Number.isInteger(x) && x % 2 === 0);
+numPred('oddp', (x) => Number.isInteger(x) && Math.abs(x % 2) === 1);
+numPred('zerop', (x) => x === 0);
+numPred('plusp', (x) => x > 0);
+numPred('minusp', (x) => x < 0);
+
+define({ name: 'nthcdr', kind: 'lisp', family: 'lisp', params: ['n', 'list'], impl: (a, ctx) => list(seq(a.list!, 'nthcdr').slice(toNum(a.n!, ctx, 'n').v)) });
+define({ name: 'elt', kind: 'lisp', family: 'lisp', params: ['sequence', 'index'], impl: (a, ctx) => seq(a.sequence!, 'elt')[toNum(a.index!, ctx, 'index').v] ?? NIL });
+define({
+  name: 'subseq', kind: 'lisp', family: 'lisp', params: ['sequence', 'start'], optional: ['end'],
+  impl: (a, ctx) => {
+    const s = seq(a.sequence!, 'subseq');
+    return list(s.slice(toNum(a.start!, ctx, 'start').v, a.end && a.end.t !== 'nil' ? toNum(a.end, ctx, 'end').v : undefined));
+  },
+});
+define({ name: 'butlast', kind: 'lisp', family: 'lisp', params: ['list'], optional: ['n'], impl: (a, ctx) => { const s = seq(a.list!, 'butlast'); const n = a.n ? toNum(a.n, ctx, 'n').v : 1; return list(s.slice(0, Math.max(0, s.length - n))); } });
+define({ name: 'list-length', kind: 'lisp', family: 'lisp', params: ['list'], impl: (a) => int(seq(a.list!, 'list-length').length) });
+define({
+  name: 'position', kind: 'lisp', family: 'lisp', params: ['item', 'sequence'],
+  impl: (a) => { const i = seq(a.sequence!, 'position').findIndex((x) => equal(x, a.item!) || (isNumV(x) && isNumV(a.item!) && x.v === a.item.v)); return i < 0 ? NIL : int(i); },
+});
+define({
+  name: 'count', kind: 'lisp', family: 'lisp', params: ['item', 'sequence'],
+  impl: (a) => int(seq(a.sequence!, 'count').filter((x) => equal(x, a.item!) || (isNumV(x) && isNumV(a.item!) && x.v === a.item.v)).length),
+});
+define({
+  name: 'remove-duplicates', kind: 'lisp', family: 'lisp', params: ['sequence'],
+  impl: (a) => {
+    const s = seq(a.sequence!, 'remove-duplicates');
+    // Common Lisp keeps the last occurrence of each element.
+    return list(s.filter((x, i) => !s.slice(i + 1).some((y) => equal(x, y))));
+  },
+});
+define({
+  name: 'sort', kind: 'lisp', family: 'lisp', params: ['sequence', 'predicate'],
+  impl: (a, ctx) => list([...seq(a.sequence!, 'sort')].sort((x, y) => (apply(a.predicate!, [x, y], ctx).t !== 'nil' ? -1 : apply(a.predicate!, [y, x], ctx).t !== 'nil' ? 1 : 0))),
+});
+
+function isNumV(x: Value): x is Extract<Value, { t: 'int' | 'float' }> { return x.t === 'int' || x.t === 'float'; }

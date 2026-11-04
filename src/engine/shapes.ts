@@ -16,9 +16,11 @@ export function defaultShapes(): Record<string, number[]> {
   const n = DEFAULT_SHAPE_POINTS;
   const k = [...Array(n).keys()];
   return {
-    'line-shape': k.map((i) => round((100 * i) / (n - 1))),
+    // Points are i/n of the way along, like the sine (whose 128 points are one full period);
+    // this reproduces the printed (convert-to-lookup-table line-shape 1 10 40 80).
+    'line-shape': k.map((i) => round((100 * i) / n)),
     'sine-shape': k.map((i) => round(50 + 50 * Math.sin((2 * Math.PI * i) / n))),
-    'expo-shape': k.map((i) => round((100 * (Math.exp((4 * i) / (n - 1)) - 1)) / (Math.exp(4) - 1))),
+    'expo-shape': k.map((i) => round((100 * (Math.exp((4 * i) / n) - 1)) / (Math.exp(4) - 1))),
   };
 }
 
