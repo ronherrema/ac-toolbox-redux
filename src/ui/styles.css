@@ -130,3 +130,6 @@ select, input { background: var(--field-bg); border: 1px solid var(--border); bo
   .actions, .notice, .comment { margin-left: 0; }
 }
 .row .name-input:last-child { grid-column: 2 / -1; }
+.version { font-size: 11.5px; font-weight: 400; color: var(--muted); margin-left: 6px; font-family: var(--mono); }
+.repl-input { display: flex; gap: 8px; align-items: flex-start; }
+.repl-input .expr-field { flex: 1; min-width: 0; }

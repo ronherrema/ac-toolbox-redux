@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AcError, Ctx, Environment, evalAll, formatError, makeObject, print, removeObject, Rng,
-  type ObjectRecord, type SectionOutput, type StockpileMode,
+  lookupFn, signature, type ObjectRecord, type SectionOutput, type StockpileMode, type Value,
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
@@ -37,6 +37,20 @@ const STOCK_FIELDS: Record<StockpileMode, { key: string; label: string; multilin
 
 function uniqueName(env: Environment, base: string) {
   for (let i = 1; ; i++) if (!env.records.has(`${base}${i}`)) return `${base}${i}`;
+}
+
+/** What the REPL shows: a generator is applied 20 times, a function shows its usage. */
+function describeResult(v: Value, ctx: Ctx): string {
+  if (v.t === 'closure') {
+    const vals: Value[] = [];
+    for (let i = 0; i < 20; i++) vals.push(v.src.next(ctx));
+    return `20 values from ${v.name}:\n${vals.map(print).join(' ')}`;
+  }
+  if (v.t === 'fn') {
+    const def = lookupFn(v.name);
+    if (def) return `${signature(def)}${def.summary ? '\n' + def.summary : ''}`;
+  }
+  return print(v);
 }
 
 const isSection = (o: unknown): o is SectionOutput => !!o && Array.isArray((o as SectionOutput).notes);
@@ -199,8 +213,9 @@ export function App() {
     const text = (current ?? replText).trim();
     if (!text) return;
     try {
-      const v = evalAll(text, new Ctx(env));
-      setReplLog((l) => [...l.slice(-49), { input: text, out: print(v) }]);
+      const ctx = new Ctx(env);
+      const v = evalAll(text, ctx);
+      setReplLog((l) => [...l.slice(-49), { input: text, out: describeResult(v, ctx) }]);
     } catch (e) {
       setReplLog((l) => [...l.slice(-49), { input: text, out: formatError(e, text), error: true }]);
     }
@@ -220,7 +235,7 @@ export function App() {
   return (
     <div className={`app ${rollHidden ? 'roll-hidden' : ''}`}>
       <header className="topbar">
-        <h1>Data Sections</h1>
+        <h1>Data Sections <span className="version">v{__APP_VERSION__}</span></h1>
         <div className="topbar-right">
           <label className="inline">
             Middle C
@@ -347,7 +362,10 @@ export function App() {
               <div key={i}><span className="mono prompt">&gt; {l.input}</span><div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
             ))}
           </div>
-          <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
+          <div className="repl-input">
+            <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
+            <button onClick={() => runRepl()}>Evaluate</button>
+          </div>
         </div>
       </aside>
 
