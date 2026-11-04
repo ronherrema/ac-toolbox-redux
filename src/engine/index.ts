@@ -17,6 +17,7 @@ import './lib/selection.js';
 import './lib/motion.js';
 import './lib/chaos.js';
 import './lib/filters.js';
+import './lib/spectral.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';

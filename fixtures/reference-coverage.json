@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 1182,
- "pending": 1191,
- "needsObjects": 62,
+ "ok": 1310,
+ "pending": 1081,
+ "needsObjects": 44,
  "errors": 0,
  "mostWanted": [
   [
@@ -46,15 +46,7 @@
    22
   ],
   [
-   "fm-chord",
-   21
-  ],
-  [
    "open-url",
-   20
-  ],
-  [
-   "harmonic-chord",
    20
   ],
   [
@@ -86,14 +78,6 @@
    15
   ],
   [
-   "all-intervals",
-   14
-  ],
-  [
-   "pitch-matrix",
-   12
-  ],
-  [
    "spectrum->pitch",
    12
   ],
@@ -110,14 +94,6 @@
    11
   ],
   [
-   "ring-modulate-chord",
-   11
-  ],
-  [
-   "hz->midi",
-   10
-  ],
-  [
    "no-more-than",
    10
   ],
@@ -131,10 +107,6 @@
   ],
   [
    "extract",
-   8
-  ],
-  [
-   "frequency-shift-chord",
    8
   ],
   [
@@ -164,6 +136,34 @@
   [
    "add-to",
    7
+  ],
+  [
+   "tran",
+   7
+  ],
+  [
+   "fill-template:density-section",
+   6
+  ],
+  [
+   "remove-doubles",
+   6
+  ],
+  [
+   "derive-transition-table",
+   6
+  ],
+  [
+   "get-stockpile",
+   6
+  ],
+  [
+   "interpolate-chords",
+   6
+  ],
+  [
+   "limit",
+   6
   ]
  ],
  "errorsDetail": []
