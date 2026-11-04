@@ -15,6 +15,8 @@ import './lib/distributions.js';
 import './lib/masks.js';
 import './lib/selection.js';
 import './lib/motion.js';
+import './lib/chaos.js';
+import './lib/filters.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';

@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 852,
- "pending": 1531,
- "needsObjects": 52,
+ "ok": 1182,
+ "pending": 1191,
+ "needsObjects": 62,
  "errors": 0,
  "mostWanted": [
   [
@@ -18,28 +18,12 @@
    71
   ],
   [
-   "make-histogram",
-   68
-  ],
-  [
    "fill-template:csound-score-object",
    53
   ],
   [
-   "without",
-   44
-  ],
-  [
    "fill-template:structured-section",
    41
-  ],
-  [
-   "with",
-   37
-  ],
-  [
-   "henon",
-   34
   ],
   [
    "show-text",
@@ -56,10 +40,6 @@
   [
    "fill-template:note-section",
    27
-  ],
-  [
-   "anything",
-   26
   ],
   [
    "spectrum->window",
@@ -94,24 +74,12 @@
    17
   ],
   [
-   "midi->notename",
-   16
-  ],
-  [
    "define",
-   16
-  ],
-  [
-   "find-range",
    16
   ],
   [
    "map-text",
    16
-  ],
-  [
-   "rearrange-stockpile",
-   15
   ],
   [
    "fill-template:make-midi-data-stream",
@@ -120,34 +88,6 @@
   [
    "all-intervals",
    14
-  ],
-  [
-   "pitch-class",
-   14
-  ],
-  [
-   "filter-stockpile",
-   14
-  ],
-  [
-   "act-if",
-   13
-  ],
-  [
-   "duplicates",
-   13
-  ],
-  [
-   "rs",
-   13
-  ],
-  [
-   "gather-until",
-   12
-  ],
-  [
-   "get-length",
-   12
   ],
   [
    "pitch-matrix",
@@ -164,6 +104,66 @@
   [
    "fill-template:write-sf",
    11
+  ],
+  [
+   "function-of-x",
+   11
+  ],
+  [
+   "ring-modulate-chord",
+   11
+  ],
+  [
+   "hz->midi",
+   10
+  ],
+  [
+   "no-more-than",
+   10
+  ],
+  [
+   "fill-template:new-generate-parallel-section",
+   9
+  ],
+  [
+   "transform-stockpile",
+   9
+  ],
+  [
+   "extract",
+   8
+  ],
+  [
+   "frequency-shift-chord",
+   8
+  ],
+  [
+   "sieve",
+   8
+  ],
+  [
+   "show-info",
+   8
+  ],
+  [
+   "plot-many",
+   8
+  ],
+  [
+   "a-note",
+   8
+  ],
+  [
+   "positive-negative",
+   8
+  ],
+  [
+   "fill-template:make-controller",
+   8
+  ],
+  [
+   "add-to",
+   7
   ]
  ],
  "errorsDetail": []

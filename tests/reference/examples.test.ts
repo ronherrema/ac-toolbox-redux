@@ -48,7 +48,9 @@ interface Result { entry: string; n: number; expr: string; status: 'ok' | 'pendi
 // 2-masks: the reference says examples 1-5 end in the "no value found" message, and 10-11
 // show an inconsistency in the boundaries that STOP cannot fix; the outer mask there lies
 // wholly inside the inner one at its start, so 8 and 9 (both numbered 8) fail the same way.
-const EXPECTED_ERRORS = new Set(['generate-range#5', 'make-chord#8', 'make-chord#9', '2-masks#5', '2-masks#8', '2-masks#10', '2-masks#11']);
+const EXPECTED_ERRORS = new Set(['generate-range#5', 'make-chord#8', 'make-chord#9', '2-masks#5', '2-masks#8', '2-masks#10', '2-masks#11',
+  // Examples written to show the "no allowed value" error of with, without and block-interval.
+  'block-interval#3', 'duplicates#2', 'with#11', 'with#12', 'without#14', 'without#18', 'without#19']);
 
 // Examples of one entry share an environment, in order, so objects defined by
 // earlier examples (usually with fill-template) are there for later ones.

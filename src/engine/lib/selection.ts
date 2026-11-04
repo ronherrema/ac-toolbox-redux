@@ -404,7 +404,10 @@ define({
     const keys = toSource(a['to-produce-value']!);
     const tableV = a['some-table']!;
     const interpolate = given(a.interpolate);
-    return closure('lookup', (c) => {
+    // A value in the table may itself be a generator: it is applied.
+    const value = (v: Value, c: Ctx): Value => (v.t === 'closure' ? v.src.next(c) : v);
+    return closure('lookup', (c) => value(lookupOnce(c), c));
+    function lookupOnce(c: Ctx): Value {
       const flat = needSequence(resolveObject(tableV, c), 'lookup table');
       const pairs: [Value, Value][] = [];
       for (let i = 0; i + 1 < flat.length; i += 2) pairs.push([flat[i], flat[i + 1]]);
@@ -425,7 +428,7 @@ define({
       let best = nums[0];
       for (const e of nums) if (Math.abs(e.k - x) < Math.abs(best.k - x)) best = e;
       return given(a.round) ? numericResult(toNum(best.v, c).v, best.v.t === 'int', a.round, c) : best.v;
-    });
+    }
   },
 });
 
