@@ -1,8 +1,9 @@
 # data-sections
 
 A private browser rebuild of the data-section side of an algorithmic composition
-toolbox, producing MIDI. This repository holds **phases 1 and 2**: the engine core, data
-sections, stockpiles, MIDI file export, Web MIDI playback and a first interface.
+toolbox, producing MIDI. This repository holds **phases 1 to 3**: the engine core, data
+sections, stockpiles, shapes and masks, MIDI file export, Web MIDI playback, projects, the
+interface, and most of the generator and tool library.
 See the build spec doc for the full plan.
 
 ## Run the app
@@ -48,6 +49,32 @@ npm run extract-examples   # regenerate fixtures/reference-examples.json
 
 The engine, REPL and tests need only Node 20+; the app needs a browser.
 
+## Shapes and masks
+
+**+ Shape** and **+ Mask** create them. The mode menu offers **Draw** (drag across the area;
+a mask has Top and Bottom lines to choose between), **Specify** (type the points, e.g.
+`0 100 50`) and **Generate** (a number of points from a generator). Make stores them; the made
+shape or mask is drawn on the right. Use them by name in any field, e.g. pitch
+`(convert mask1 100 c3 c5)` or `(read-from (from 40 80) sine-shape 50)`. The read-only
+`line-shape`, `sine-shape` and `expo-shape` are always there.
+
+## What phase 3 adds
+
+| Part | File |
+| --- | --- |
+| Shape and mask objects, drawing canvas, previews | `src/engine/shapes.ts`, `src/ui/components/LineCanvas.tsx` |
+| convert, convert2, convert/time(2), anchor, 2-masks, masks&values, tendency masks, map/time, mapvalue | `src/engine/lib/masks.ts` |
+| Distributions: alea, beta, linear, triangle, exponential, gaussian, cauchy, weibull, 1/f, noise, lehmer, custom density, changing weights | `src/engine/lib/distributions.ts` |
+| Selection: shuffle, rearrange, group, stutter, sample, select-*, transition tables, lookup tables, permutations | `src/engine/lib/selection.ts` |
+| Lines and motions: generate-line, grow, sine, piecewise, jump, jitter, shake, spray, morph, interpolate, mutate | `src/engine/lib/motion.ts` |
+| Chaos: henon, lorenz, roessler, duffing, pendulum, standard-map, logist, logist2 | `src/engine/lib/chaos.ts` |
+| Constraints and filters: with, without, anything, pitch-class, duplicates, intervals, act-if, histograms, ranges | `src/engine/lib/filters.ts` |
+| Spectral chords (fm, ring modulation, frequency shift, harmonics), all-interval rows, pitch matrices | `src/engine/lib/spectral.ts` |
+
+The default shapes are 128 points, each i/128 of the way along; this reproduces both printed
+conversions (`(convert sine-shape 10 40 80)` in the tutorial and the `line-shape` lookup table
+in the function reference).
+
 ## What phase 2 adds
 
 | Part | File |
@@ -85,8 +112,7 @@ Toolbox functions so far: `random-value` (rv), `random-choice` (rc), `series-val
 
 ## Tests
 
-- `tests/golden/` — values printed in the tutorial, which must match exactly (10 pass; the
-  `convert sine-shape` one waits for shapes in phase 3).
+- `tests/golden/` — values printed in the tutorial and reference, which must match exactly.
 - `tests/engine.test.ts` — reader, typing, seeds, generator behaviour, error messages.
 - `tests/section.test.ts` — the data section against the tutorial (the p. 51 rest example gives
   exactly 33 notes in the printed order), seeds, field errors, stockpiles, stale marking.
@@ -96,7 +122,10 @@ Toolbox functions so far: `random-value` (rv), `random-choice` (rc), `series-val
 - `tests/reference/` — runs all 2,435 examples extracted from the function reference.
   An example passes if it evaluates without error; examples that call functions not built yet,
   or objects defined in other examples, are counted as pending. Progress is written to
-  `fixtures/reference-coverage.json` (now 185 run, 0 errors).
+  `fixtures/reference-coverage.json` (now 1,310 run, 0 errors). What remains pending is
+  mostly later phases (transformers, filters on objects, help windows) or out of scope
+  (Csound, OSC, note structures, spectrum files). Examples the reference itself shows ending
+  in an error message are listed in `EXPECTED_ERRORS` and must fail.
 
 ## Decisions made while building
 

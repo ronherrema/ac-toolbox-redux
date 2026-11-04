@@ -13,6 +13,8 @@ interface Props {
   placeholder?: string;
   multiline?: boolean;
   ariaLabel: string;
+  /** empty the field after submitting (the expression box) */
+  clearOnSubmit?: boolean;
 }
 
 const theme = EditorView.theme({
@@ -27,11 +29,20 @@ const theme = EditorView.theme({
 });
 
 /** A Lisp expression editor with bracket matching. */
-export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel }: Props) {
+export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel, clearOnSubmit = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>();
   const cb = useRef({ onChange, onSubmit });
   cb.current = { onChange, onSubmit };
+
+  // Clearing here, not through the parent's state: if React batches the typing and the
+  // reset together, the value prop never changes and the field would keep its text.
+  const submit = (v: EditorView) => {
+    const text = v.state.doc.toString();
+    cb.current.onSubmit?.(text);
+    if (clearOnSubmit && text.trim()) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: '' } });
+    return true;
+  };
 
   useEffect(() => {
     const v = new EditorView({
@@ -41,8 +52,8 @@ export function ExprField({ value, onChange, onSubmit, placeholder, multiline = 
         extensions: [
           history(),
           keymap.of([
-            { key: 'Mod-Enter', run: (v) => { cb.current.onSubmit?.(v.state.doc.toString()); return true; } },
-            ...(multiline ? [] : [{ key: 'Enter', run: (v: EditorView) => { cb.current.onSubmit?.(v.state.doc.toString()); return true; } }]),
+            { key: 'Mod-Enter', run: (v) => submit(v) },
+            ...(multiline ? [] : [{ key: 'Enter', run: (v: EditorView) => submit(v) }]),
             ...defaultKeymap,
             ...historyKeymap,
           ]),

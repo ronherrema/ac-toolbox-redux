@@ -472,7 +472,7 @@ export function App() {
             ))}
           </div>
           <div className="repl-input">
-            <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
+            <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} clearOnSubmit multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
             <button onClick={() => runRepl()}>Evaluate</button>
           </div>
         </div>

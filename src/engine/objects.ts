@@ -11,7 +11,7 @@ import { makeDataSection, type DataSectionInput } from './sections/data.js';
 import type { SectionOutput } from './sections/types.js';
 import { sequenceOf, toSource } from './source.js';
 import { type ObjV, type Value, print, typeName } from './values.js';
-import { DEFAULT_SHAPE_NAMES, maskObj, shapeObj, type MaskData, type ShapeData } from './shapes.js';
+import { DEFAULT_SHAPE_NAMES, DEFAULT_SHAPE_POINTS, maskObj, shapeObj, type MaskData, type ShapeData } from './shapes.js';
 import { toNum } from './source.js';
 
 export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask';
@@ -126,13 +126,28 @@ function generatedNumbers(rec: ObjectRecord, f: string, n: number, ctx: Ctx): nu
   });
 }
 
+/**
+ * Specified and drawn points are the corners of a line: they are joined by straight
+ * segments into DEFAULT_SHAPE_POINTS points, like the default shapes, so a mask given as
+ * '(50 100 50) widens and narrows smoothly rather than in three steps.
+ */
+function breakpoints(pts: number[]): number[] {
+  const n = DEFAULT_SHAPE_POINTS;
+  if (pts.length >= n || pts.length < 2) return pts;
+  return Array.from({ length: n }, (_, i) => {
+    const x = (i * (pts.length - 1)) / (n - 1);
+    const k = Math.min(pts.length - 2, Math.floor(x));
+    return pts[k] + (pts[k + 1] - pts[k]) * (x - k);
+  });
+}
+
 function makeShape(rec: ObjectRecord, ctx: Ctx): ShapeData {
   if (rec.mode === 'generate') {
     const n = countField(rec, 'number', ctx);
     ctx.fromNumber = n;
     return { points: generatedNumbers(rec, 'generator', n, ctx) };
   }
-  return { points: numberList(rec, 'values', ctx) };
+  return { points: breakpoints(numberList(rec, 'values', ctx)) };
 }
 
 function makeMask(rec: ObjectRecord, ctx: Ctx): MaskData {
@@ -141,7 +156,7 @@ function makeMask(rec: ObjectRecord, ctx: Ctx): MaskData {
     ctx.fromNumber = n;
     return { top: generatedNumbers(rec, 'top', n, ctx), bottom: generatedNumbers(rec, 'bottom', n, ctx) };
   }
-  return { top: numberList(rec, 'top', ctx), bottom: numberList(rec, 'bottom', ctx) };
+  return { top: breakpoints(numberList(rec, 'top', ctx)), bottom: breakpoints(numberList(rec, 'bottom', ctx)) };
 }
 
 function makeStockpile(rec: ObjectRecord, ctx: Ctx): { values: Value[] } {
