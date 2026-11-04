@@ -353,15 +353,6 @@ export function App() {
 
       <section className="roll-panel" aria-label="Piano roll and playback">
         <div className="transport">
-          <button
-            className="disclosure"
-            aria-expanded={!rollHidden}
-            aria-controls="piano-roll"
-            onClick={() => toggleRoll()}
-            title={rollHidden ? 'Show the piano roll' : 'Hide the piano roll'}
-          >
-            <span aria-hidden="true">{rollHidden ? '\u25B8' : '\u25BE'}</span> Piano roll
-          </button>
           {section && record ? (
             <>
               {playing
@@ -381,8 +372,20 @@ export function App() {
               <button onClick={exportMidi}>Export .mid</button>
             </>
           ) : (
-            <p className="info">{record?.type === 'stockpile' ? 'Stockpiles have no piano roll; their values are shown on the right.' : 'Make a data section to see its piano roll here.'}</p>
+            <><p className="info">{record?.type === 'stockpile' ? 'Stockpiles have no piano roll; their values are shown on the right.' : 'Make a data section to see its piano roll here.'}</p><span className="spacer" /></>
           )}
+          <button
+            className="chevron"
+            aria-expanded={!rollHidden}
+            aria-controls="piano-roll"
+            aria-label={rollHidden ? 'Show the piano roll' : 'Hide the piano roll'}
+            title={rollHidden ? 'Show the piano roll' : 'Hide the piano roll'}
+            onClick={() => toggleRoll()}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d={rollHidden ? 'M3.5 10 8 5.5 12.5 10' : 'M3.5 6 8 10.5 12.5 6'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         </div>
         {!rollHidden && section && (
           <div id="piano-roll" className="roll-body">

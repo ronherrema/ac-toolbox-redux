@@ -87,8 +87,8 @@ body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -ap
 .values { max-height: 40%; overflow: auto; }
 .app.roll-hidden { grid-template-rows: auto minmax(0, 1fr) auto; }
 .roll-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-button.disclosure { border-color: transparent; padding-left: 4px; color: var(--muted); font-weight: 600; }
-button.disclosure span { display: inline-block; width: 1em; }
+button.chevron { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; margin-left: auto; flex-shrink: 0; color: var(--text); }
+button.chevron:hover { background: var(--grid); }
 .roll-panel { grid-area: roll; border-top: 1px solid var(--border); padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; background: var(--panel); }
 .transport { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
