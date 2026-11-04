@@ -15,6 +15,35 @@ interface Props {
   ariaLabel: string;
   /** empty the field after submitting (the expression box) */
   clearOnSubmit?: boolean;
+  /** F1 or Mod-Shift-H: help for the name at the cursor */
+  onHelp?: (word: string) => void;
+}
+
+/** The name around the cursor, e.g. random-value in (random-value 1 10). */
+function wordAt(v: EditorView): string {
+  const doc = v.state.doc.toString();
+  const pos = v.state.selection.main.head;
+  const isName = (c: string | undefined) => !!c && !/[\s()'"`,;]/.test(c);
+  let a = pos, b = pos;
+  while (isName(doc[a - 1])) a--;
+  while (isName(doc[b])) b++;
+  if (a === b && doc[pos - 1] === ')') {
+    // Just after a closing parenthesis: the function of the form it closes.
+    let depth = 0;
+    for (let i = pos - 1; i >= 0; i--) {
+      if (doc[i] === ')') depth++;
+      else if (doc[i] === '(' && --depth === 0) { let j = i + 1; while (isName(doc[j])) j++; return doc.slice(i + 1, j); }
+    }
+  }
+  if (a === b) {
+    // On an opening parenthesis or space: the function of the enclosing form.
+    let depth = 0;
+    for (let i = pos - 1; i >= 0; i--) {
+      if (doc[i] === ')') depth++;
+      else if (doc[i] === '(') { if (depth === 0) { let j = i + 1; while (isName(doc[j])) j++; return doc.slice(i + 1, j); } depth--; }
+    }
+  }
+  return doc.slice(a, b).replace(/^#'/, '');
 }
 
 const theme = EditorView.theme({
@@ -29,11 +58,11 @@ const theme = EditorView.theme({
 });
 
 /** A Lisp expression editor with bracket matching. */
-export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel, clearOnSubmit = false }: Props) {
+export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel, clearOnSubmit = false, onHelp }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>();
-  const cb = useRef({ onChange, onSubmit });
-  cb.current = { onChange, onSubmit };
+  const cb = useRef({ onChange, onSubmit, onHelp });
+  cb.current = { onChange, onSubmit, onHelp };
 
   // Clearing here, not through the parent's state: if React batches the typing and the
   // reset together, the value prop never changes and the field would keep its text.
@@ -53,6 +82,8 @@ export function ExprField({ value, onChange, onSubmit, placeholder, multiline = 
           history(),
           keymap.of([
             { key: 'Mod-Enter', run: (v) => submit(v) },
+            { key: 'F1', run: (v) => { cb.current.onHelp?.(wordAt(v)); return !!cb.current.onHelp; } },
+            { key: 'Mod-Shift-h', run: (v) => { cb.current.onHelp?.(wordAt(v)); return !!cb.current.onHelp; } },
             ...(multiline ? [] : [{ key: 'Enter', run: (v: EditorView) => submit(v) }]),
             ...defaultKeymap,
             ...historyKeymap,

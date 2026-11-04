@@ -13,6 +13,7 @@ import { exampleEnv } from './examples.js';
 import { loadEnv, saveEnv, type ProjectState } from './storage.js';
 import { ProjectBar } from './components/ProjectBar.js';
 import { LineCanvas, parseNumbers } from './components/LineCanvas.js';
+import { HelpPanel } from './components/HelpPanel.js';
 
 type Draft = ObjectRecord;
 const ROLL_KEY = 'data-sections.piano-roll';
@@ -97,8 +98,18 @@ function uniqueName(env: Environment, base: string) {
   for (let i = 1; ; i++) if (!env.records.has(`${base}${i}`)) return `${base}${i}`;
 }
 
+/** Numbers to draw when an expression is a (plot ...): a flat list of numbers. */
+function plotValues(expr: string, v: Value): number[] | undefined {
+  if (!/^\s*\(\s*plot\b/i.test(expr) || v.t !== 'list' || v.items.length < 2) return undefined;
+  const xs = v.items.map((x) => (x.t === 'int' || x.t === 'float' ? x.v : NaN));
+  return xs.every(Number.isFinite) ? xs : undefined;
+}
+
+const isHelp = (v: Value): v is Extract<Value, { t: 'obj' }> => v.t === 'obj' && v.kind === 'help';
+
 /** What the REPL shows: a generator is applied 20 times, a function shows its usage. */
 function describeResult(v: Value, ctx: Ctx): string {
+  if (isHelp(v)) return `Help: ${v.name}`;
   if (v.t === 'closure') {
     const vals: Value[] = [];
     for (let i = 0; i < 20; i++) vals.push(v.src.next(ctx));
@@ -153,9 +164,13 @@ export function App() {
     return !h;
   });
 
+  // Help
+  const [help, setHelp] = useState<{ open: boolean; topic?: string }>({ open: false });
+  const openHelp = (topic?: string) => setHelp({ open: true, topic: topic?.trim() || undefined });
+
   // REPL
   const [replText, setReplText] = useState('');
-  const [replLog, setReplLog] = useState<{ input: string; out: string; error?: boolean }[]>([]);
+  const [replLog, setReplLog] = useState<{ input: string; out: string; error?: boolean; plot?: number[] }[]>([]);
 
   const record = selected ? env.records.get(selected) : undefined;
   const section = record && isSection(record.output) ? record.output : undefined;
@@ -257,7 +272,10 @@ export function App() {
   };
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') stop(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { stop(); setHelp((h) => (h.open ? { open: false } : h)); }
+      if (e.key === 'F1') { e.preventDefault(); setHelp((h) => (h.open ? h : { open: true })); }
+    };
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); player.current?.stop(); };
   }, [stop]);
@@ -277,12 +295,28 @@ export function App() {
     try {
       const ctx = new Ctx(env);
       const v = evalAll(text, ctx);
-      setReplLog((l) => [...l.slice(-49), { input: text, out: describeResult(v, ctx) }]);
+      if (isHelp(v)) openHelp(v.name);
+      setReplLog((l) => [...l.slice(-49), { input: text, out: describeResult(v, ctx), plot: plotValues(text, v) }]);
     } catch (e) {
       setReplLog((l) => [...l.slice(-49), { input: text, out: formatError(e, text), error: true }]);
     }
     setReplText('');
     bump();
+  };
+
+  /** Run a help example in the open project; objects it makes appear in the list. */
+  const runExample = (expr: string): { out: string; error?: boolean; plot?: number[] } => {
+    const before = env.records.size;
+    try {
+      const ctx = new Ctx(env);
+      const v = evalAll(expr, ctx);
+      if (isHelp(v)) { openHelp(v.name); return { out: `Help: ${v.name}` }; }
+      const out = describeResult(v, ctx);
+      if (env.records.size !== before || /fill-template/.test(expr)) changed(); else bump();
+      return { out, plot: plotValues(expr, v) };
+    } catch (e) {
+      return { out: formatError(e, expr), error: true };
+    }
   };
 
   const setInput = (key: string, v: string) => setDraft((d) => (d ? { ...d, input: { ...d.input, [key]: v } } : d));
@@ -320,6 +354,7 @@ export function App() {
           }}
         />
         <div className="topbar-right">
+          <button onClick={() => openHelp()} title="Help (F1 on a name in any field)">Help</button>
           <label className="inline">
             Middle C
             <select
@@ -407,6 +442,7 @@ export function App() {
                     placeholder={f.hint}
                     multiline={f.multiline}
                     ariaLabel={f.label}
+                    onHelp={openHelp}
                   />
                   {err?.field === f.key && <div className="error" role="alert">{err?.message}</div>}
                 </div>
@@ -468,15 +504,24 @@ export function App() {
           <div className="repl-log" aria-live="polite">
             {replLog.length === 0 && <p className="empty">Evaluate any expression here, e.g. (for-example (walk 60 (rv -3 3)))</p>}
             {replLog.map((l, i) => (
-              <div key={i}><span className="mono prompt">&gt; {l.input}</span><div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
+              <div key={i}><span className="mono prompt">&gt; {l.input}</span>{l.plot && <LineCanvas lines={[l.plot]} height={110} ariaLabel={`Plot of ${l.input}`} />}<div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
             ))}
           </div>
           <div className="repl-input">
-            <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} clearOnSubmit multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
+            <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} clearOnSubmit onHelp={openHelp} multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
             <button onClick={() => runRepl()}>Evaluate</button>
           </div>
         </div>
       </aside>
+
+      <HelpPanel
+        open={help.open}
+        topic={help.topic}
+        onClose={() => setHelp({ open: false })}
+        onNavigate={(name) => setHelp({ open: true, topic: name })}
+        run={runExample}
+        copy={(expr) => { setReplText(expr.replace(/\s*\n\s*/g, ' ')); setHelp((h) => ({ ...h })); }}
+      />
 
       <section className="roll-panel" aria-label="Piano roll and playback">
         <div className="transport">

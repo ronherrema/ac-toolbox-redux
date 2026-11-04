@@ -1,0 +1,155 @@
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lookupFn } from '../../engine/index.js';
+import { isSpecial } from '../../engine/eval.js';
+import { LineCanvas } from './LineCanvas.js';
+
+export interface HelpEntry {
+  name: string;
+  kind: 'function' | 'topic';
+  signatures: string[];
+  paragraphs: string[];
+  examples: { n: number; expr: string }[];
+}
+
+interface Props {
+  open: boolean;
+  /** the entry to show, as asked for (a function, alias or topic name) */
+  topic?: string;
+  onClose: () => void;
+  onNavigate: (name: string) => void;
+  /** evaluate an example; returns the text to show */
+  run: (expr: string) => { out: string; error?: boolean; plot?: number[] };
+  /** put an example in the expression box */
+  copy: (expr: string) => void;
+}
+
+let cache: Promise<HelpEntry[]> | undefined;
+export const loadHelp = () => (cache ??= import('../help/help-data.json').then((m) => (m.default ?? m) as HelpEntry[]));
+
+/** Functions this app has (by name or alias), and the special forms. */
+const works = (name: string) => !!lookupFn(name) || isSpecial(name);
+
+/** The entry for a name: the entry itself, the entry of the function an alias names, or a topic. */
+export function findEntry(entries: HelpEntry[], name: string): HelpEntry | undefined {
+  const n = name.toLowerCase().trim().replace(/^#/, '');
+  return entries.find((e) => e.name === n)
+    ?? entries.find((e) => e.name === lookupFn(n)?.name)
+    ?? entries.find((e) => e.kind === 'topic' && e.name.includes(n));
+}
+
+export function HelpPanel({ open, topic, onClose, onNavigate, run, copy }: Props) {
+  const [entries, setEntries] = useState<HelpEntry[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [onlyWorking, setOnlyWorking] = useState(false);
+  const [results, setResults] = useState<Record<string, { out: string; error?: boolean; plot?: number[] }>>({});
+  const article = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (open && !entries) loadHelp().then(setEntries); }, [open, entries]);
+  useEffect(() => { if (open && !topic) search.current?.focus(); }, [open, topic]);
+
+  const entry = entries && topic ? findEntry(entries, topic) : undefined;
+  useEffect(() => { article.current?.scrollTo(0, 0); setResults({}); }, [entry?.name]);
+
+  const names = useMemo(() => new Set((entries ?? []).map((e) => e.name)), [entries]);
+
+  const list = useMemo(() => {
+    if (!entries) return { byName: [], byText: [] };
+    const q = query.toLowerCase().trim();
+    const keep = (e: HelpEntry) => !onlyWorking || e.kind === 'topic' || works(e.name);
+    const byName = entries.filter((e) => keep(e) && (!q || e.name.includes(q) || lookupFn(q)?.name === e.name));
+    const byText = q.length >= 3
+      ? entries.filter((e) => keep(e) && !byName.includes(e) && e.paragraphs.some((p) => p.toLowerCase().includes(q)))
+      : [];
+    return { byName, byText };
+  }, [entries, query, onlyWorking]);
+
+  if (!open) return null;
+
+  /** Text with links: NAMES IN CAPITALS that are entries, and "example N" references. */
+  const linkify = (text: string): ReactNode[] => {
+    const parts = text.split(/(\b[A-Z][A-Z0-9*/>&-]*[A-Z0-9]\b|\bexamples? \d+(?:\s*-\s*\d+)?)/g);
+    return parts.map((p, i) => {
+      const lower = p.toLowerCase();
+      if (/^examples? \d+/.test(p)) {
+        const n = Number(/\d+/.exec(p)![0]);
+        return <a key={i} href={`#ex-${n}`} onClick={(e) => { e.preventDefault(); document.getElementById(`help-ex-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>{p}</a>;
+      }
+      if (/^[A-Z]/.test(p) && p.length > 1 && lower !== entry?.name && (names.has(lower) || (lookupFn(lower) && names.has(lookupFn(lower)!.name)))) {
+        return <a key={i} href={`#${lower}`} onClick={(e) => { e.preventDefault(); onNavigate(lower); }}>{p}</a>;
+      }
+      return <Fragment key={i}>{p}</Fragment>;
+    });
+  };
+
+  const item = (e: HelpEntry) => (
+    <li key={e.name}>
+      <button className={`help-item ${entry?.name === e.name ? 'active' : ''}`} onClick={() => onNavigate(e.name)}>
+        <span className={e.kind === 'topic' ? 'topic-name' : 'mono'}>{e.name}</span>
+        {e.kind === 'function' && !works(e.name) && <span className="badge" title="Not part of this app (yet)">n/a</span>}
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="help-overlay" role="dialog" aria-label="Help" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="help-panel">
+        <div className="help-index">
+          <input ref={search} className="filter" placeholder="Search functions and topics" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search help" />
+          <label className="inline small"><input type="checkbox" checked={onlyWorking} onChange={(e) => setOnlyWorking(e.target.checked)} /> Only what works here</label>
+          {!entries ? <p className="empty">Loading…</p> : (
+            <ul>
+              {list.byName.map(item)}
+              {list.byText.length > 0 && <li className="help-divider">Mentioned in</li>}
+              {list.byText.map(item)}
+              {list.byName.length + list.byText.length === 0 && <li className="empty">Nothing matches.</li>}
+            </ul>
+          )}
+        </div>
+        <article ref={article} className="help-article">
+          <button className="help-close" onClick={onClose} aria-label="Close help" title="Close (Esc)">×</button>
+          {!entries ? null : !entry ? (
+            topic ? <p className="empty">No help for “{topic}”. Try the search on the left.</p> : (
+              <div className="help-intro">
+                <h2>Help</h2>
+                <p>{entries.filter((e) => e.kind === 'function').length} functions and {entries.filter((e) => e.kind === 'topic').length} topics from the function reference. Search on the left, or:</p>
+                <ul>
+                  <li>type <code>(show-help 'random-value)</code> in the expressions box;</li>
+                  <li>put the cursor on a name in any field and press <kbd>F1</kbd> (or <kbd>Ctrl/Cmd-Shift-H</kbd>);</li>
+                  <li>click a NAME IN CAPITALS in a help text to follow it.</li>
+                </ul>
+                <p>Each example has <strong>Run</strong>, which shows the result here, and <strong>Copy</strong>, which puts it in the expressions box to edit. Examples that make objects (<code>fill-template</code>) add them to your project, so run them in order.</p>
+                <p className="muted">Entries marked n/a are not part of this app: either a later phase or outside its scope (Csound, OSC, note structures, spectrum files, the original's menus).</p>
+              </div>
+            )
+          ) : (
+            <>
+              <h2 className={entry.kind === 'function' ? 'mono' : ''}>{entry.name}</h2>
+              {entry.kind === 'function' && !works(entry.name) && <p className="help-na">Not available in this app (a later phase, or outside its scope).</p>}
+              {entry.signatures.map((s) => <pre key={s} className="help-sig">{s}</pre>)}
+              {entry.paragraphs.map((p, i) => <p key={i} className="help-para">{linkify(p)}</p>)}
+              {entry.examples.length > 0 && <h3>Examples</h3>}
+              {entry.examples.map((ex, i) => {
+                const key = `${i}`;
+                const r = results[key];
+                return (
+                  <div key={key} id={`help-ex-${ex.n}`} className="help-example">
+                    <div className="help-example-head">
+                      <span className="muted">Example {ex.n}</span>
+                      <span className="spacer" />
+                      <button onClick={() => setResults((rs) => ({ ...rs, [key]: run(ex.expr) }))}>Run</button>
+                      <button onClick={() => copy(ex.expr)}>Copy</button>
+                    </div>
+                    <pre className="mono">{ex.expr}</pre>
+                    {r?.plot && <div className="help-plot"><LineCanvas lines={[r.plot]} height={150} ariaLabel={`Plot of example ${ex.n}`} /></div>}
+                    {r && <pre className={`help-result mono ${r.error ? 'error-text' : ''}`}>{r.out}</pre>}
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </article>
+      </div>
+    </div>
+  );
+}

@@ -224,7 +224,7 @@ define({
         const x = toNum(v, ctx, 'value').v;
         if (x < lo || x > hi) found = v;
       }
-      if (!found) throw new AcError(`2-masks: every value at position ${i + 1} fell inside the inner mask (${stop} attempts)`);
+      if (!found) throw new AcError(`every value at position ${i + 1} fell inside the inner mask (${stop} attempts)`);
       out.push(found);
     }
     return list(out);

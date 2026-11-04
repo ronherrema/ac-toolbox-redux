@@ -43,3 +43,14 @@ define({
   summary: 'Shows the result of an expression.',
   impl: (a) => a.expression!,
 });
+
+define({
+  name: 'show-help', kind: 'tool', family: 'inspection', params: ['symbol'],
+  summary: "Opens the help for a function or topic: (show-help 'random-value) or (show-help \"mask\").",
+  impl: (a) => {
+    const s = a.symbol!;
+    const name = s.t === 'sym' ? s.name : s.t === 'str' ? s.v : s.t === 'fn' ? s.name : s.t === 'closure' ? s.name : '';
+    if (!name) throw new AcError("show-help needs a name, e.g. (show-help 'random-value)");
+    return { t: 'obj', name: name.toLowerCase(), kind: 'help', data: { name: name.toLowerCase() } };
+  },
+});

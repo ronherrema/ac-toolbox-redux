@@ -49,6 +49,15 @@ npm run extract-examples   # regenerate fixtures/reference-examples.json
 
 The engine, REPL and tests need only Node 20+; the app needs a browser.
 
+## Help
+
+**Help** (top right, or F1) opens the function reference: every function and topic, with a
+search that also looks through the descriptions. Put the cursor on a name in any field and
+press **F1** (or Ctrl/Cmd-Shift-H) to open its entry; `(show-help 'walk)` in the expressions box
+does the same. Each example has **Run** (result shown underneath, plots drawn) and **Copy**
+(into the expressions box). Entries marked n/a are not in this app. The help text is built
+from `reference/function-reference.txt` by `npm run extract-help`.
+
 ## Shapes and masks
 
 **+ Shape** and **+ Mask** create them. The mode menu offers **Draw** (drag across the area;

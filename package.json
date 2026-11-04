@@ -1,6 +1,6 @@
 {
   "name": "data-sections",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Algorithmic composition engine: data sections to MIDI (private rebuild).",
@@ -9,6 +9,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "extract-examples": "node scripts/extract-examples.mjs",
+    "extract-help": "node scripts/extract-help.mjs",
     "repl": "tsx scripts/repl.ts",
     "dev": "vite",
     "build": "vite build",
