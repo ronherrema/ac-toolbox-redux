@@ -1,19 +1,21 @@
-// Phase 2 autosave: the environment in localStorage. Phase 4 replaces this with
-// IndexedDB plus environment files.
+// Autosave of the open project in localStorage, so a reload continues where you
+// left off. Project files (Save / Open) are the copies to keep.
 
 import { Environment, republishAll, type ObjectRecord } from '../engine/index.js';
 import type { Prefs } from '../engine/symbols.js';
 
 const KEY = 'data-sections.env.v1';
 
-interface Saved { version: 1; prefs: Prefs; records: ObjectRecord[]; selected?: string }
+interface Saved { version: 1; prefs: Prefs; records: ObjectRecord[]; selected?: string; project?: { name: string; dirty: boolean } }
 
-export function saveEnv(env: Environment, selected?: string) {
-  const data: Saved = { version: 1, prefs: env.prefs, records: [...env.records.values()], selected };
+export interface ProjectState { name: string; dirty: boolean }
+
+export function saveEnv(env: Environment, selected?: string, project?: ProjectState) {
+  const data: Saved = { version: 1, prefs: env.prefs, records: [...env.records.values()], selected, project };
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* storage full or blocked */ }
 }
 
-export function loadEnv(): { env: Environment; selected?: string } | undefined {
+export function loadEnv(): { env: Environment; selected?: string; project?: ProjectState } | undefined {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return undefined;
@@ -23,7 +25,7 @@ export function loadEnv(): { env: Environment; selected?: string } | undefined {
     env.prefs = { ...env.prefs, ...data.prefs };
     for (const r of data.records) env.records.set(r.name.toLowerCase(), r);
     republishAll(env);
-    return { env, selected: data.selected };
+    return { env, selected: data.selected, project: data.project };
   } catch {
     return undefined;
   }

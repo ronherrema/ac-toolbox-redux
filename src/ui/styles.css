@@ -133,3 +133,19 @@ select, input { background: var(--field-bg); border: 1px solid var(--border); bo
 .version { font-size: 11.5px; font-weight: 400; color: var(--muted); margin-left: 6px; font-family: var(--mono); }
 .repl-input { display: flex; gap: 8px; align-items: flex-start; }
 .repl-input .expr-field { flex: 1; min-width: 0; }
+.topbar { gap: 16px; }
+.topbar h1 { white-space: nowrap; }
+.project-bar { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.project-name { font-family: var(--mono); font-size: 13px; padding: 0 8px; border-left: 1px solid var(--border); margin-right: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dirty { color: var(--warn); }
+.save-dialog { border: 1px solid var(--border); border-radius: 10px; padding: 0; background: var(--panel); color: var(--text); width: min(440px, calc(100vw - 32px)); }
+.save-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.save-dialog form { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.save-dialog h2 { margin: 0; font-size: 15px; }
+.stack { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.stack input { font-family: var(--mono); }
+.choose-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); }
+.choose-list { list-style: none; margin: 0; padding: 4px 0; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.choose-list label { display: flex; align-items: center; gap: 8px; padding: 3px 10px; }
+.choose-list .badge { margin-left: auto; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }

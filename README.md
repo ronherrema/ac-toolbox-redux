@@ -19,6 +19,14 @@ npm run dev          # then open http://localhost:5173 in Chrome, Edge or Firefo
 4. **Export .mid** writes format 1 (one track per channel) or format 0. The tempo defaults
    to the section's clock as a metronome mark, so one clock unit = one beat.
 
+**Projects.** The bar at the top holds the open project's name (• means unsaved changes) and
+New, Open…, Add from… and Save… (Cmd/Ctrl-S). Save lets you name the project and tick which
+sections and stockpiles to include, so you can save a group as its own project. In Chrome and
+Edge you choose where the file goes; other browsers download it. Files end in `.dsproj.json`
+and keep each object's fields, its made values and seed, and the middle-C setting. Open replaces
+what is open (it asks first if there are unsaved changes); Add from… adds a file's objects to
+the current project and asks before replacing any with the same name.
+
 When `npm run dev` starts it prints the version and the folder it is serving, and the same
 version appears next to the title and in the browser tab. Each archive unpacks into a folder
 named after its version (e.g. `data-sections-0.2.5`). If you delete a folder, open a new terminal

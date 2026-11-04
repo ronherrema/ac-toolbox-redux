@@ -10,7 +10,8 @@ import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, s
 import { ExprField } from './components/ExprField.js';
 import { PianoRoll } from './components/PianoRoll.js';
 import { exampleEnv } from './examples.js';
-import { loadEnv, saveEnv } from './storage.js';
+import { loadEnv, saveEnv, type ProjectState } from './storage.js';
+import { ProjectBar } from './components/ProjectBar.js';
 
 type Draft = ObjectRecord;
 const ROLL_KEY = 'data-sections.piano-roll';
@@ -67,6 +68,9 @@ export function App() {
   const env = useRef(initial.env).current;
   const [version, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
+  const [project, setProject] = useState<ProjectState>(initial.project ?? { name: 'untitled', dirty: false });
+  /** The environment changed: re-render and mark the project unsaved. */
+  const changed = () => { bump(); setProject((p) => ({ ...p, dirty: true })); };
 
   const [selected, setSelected] = useState<string | undefined>(initial.selected);
   const [draft, setDraft] = useState<Draft | undefined>(() => (initial.selected ? env.records.get(initial.selected) : undefined));
@@ -99,7 +103,7 @@ export function App() {
   const record = selected ? env.records.get(selected) : undefined;
   const section = record && isSection(record.output) ? record.output : undefined;
 
-  useEffect(() => { saveEnv(env, selected); }, [version, selected, env]);
+  useEffect(() => { saveEnv(env, selected, project); }, [version, selected, env, project]);
 
   useEffect(() => {
     setSeedText(record?.seed !== undefined ? String(record.seed) : '');
@@ -150,7 +154,7 @@ export function App() {
       );
       setSelected(made.name.toLowerCase());
       setDraft(structuredClone(made));
-      bump();
+      changed();
     } catch (e) {
       setErr({ field: e instanceof AcError ? e.field : undefined, message: formatError(e, e instanceof AcError && e.field ? draftNow.input[e.field] : undefined) });
       setNotice('');
@@ -160,7 +164,7 @@ export function App() {
   const remove = () => {
     if (!record || !confirm(`Remove ${record.name}?`)) return;
     removeObject(env, record.name);
-    setSelected(undefined); setDraft(undefined); bump();
+    setSelected(undefined); setDraft(undefined); changed();
   };
 
   const connectMidi = useCallback(async () => {
@@ -236,6 +240,23 @@ export function App() {
     <div className={`app ${rollHidden ? 'roll-hidden' : ''}`}>
       <header className="topbar">
         <h1>Data Sections <span className="version">v{__APP_VERSION__}</span></h1>
+        <ProjectBar
+          env={env}
+          name={project.name}
+          dirty={project.dirty}
+          notify={setNotice}
+          onProject={({ name, dirty, reset }) => {
+            setProject({ name, dirty });
+            if (reset) {
+              player.current?.stop();
+              const first = [...env.records.values()].sort((a, b) => a.name.localeCompare(b.name))[0];
+              setSelected(first?.name.toLowerCase());
+              setDraft(first ? structuredClone(first) : undefined);
+              setErr(null);
+            }
+            bump();
+          }}
+        />
         <div className="topbar-right">
           <label className="inline">
             Middle C
@@ -245,7 +266,7 @@ export function App() {
                 env.prefs.middleC = Number(e.target.value) as 3 | 4;
                 for (const [k, r] of env.records) if (r.output) env.records.set(k, { ...r, stale: true });
                 setNotice('Pitch names changed meaning: remake objects that use them.');
-                bump();
+                changed();
               }}
             >
               <option value={4}>c4 = 60</option>
@@ -343,7 +364,10 @@ export function App() {
             {notice && <p className="notice" aria-live="polite">{notice}</p>}
           </>
         ) : (
-          <p className="empty">Choose an object or create one.</p>
+          <>
+            <p className="empty">Choose an object or create one.</p>
+            {notice && <p className="notice" aria-live="polite">{notice}</p>}
+          </>
         )}
       </main>
 
