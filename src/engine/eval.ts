@@ -216,6 +216,18 @@ const SPECIAL: Record<string, Special> = {
   },
 };
 
+/** Whether a name is a special form (built in or registered). */
+export function isSpecial(name: string): boolean {
+  return name in SPECIAL;
+}
+
+/** Register a special form (its arguments are passed unevaluated). */
+export function defineSpecial(name: string, fn: Special) {
+  SPECIAL[name] = fn;
+}
+
+export type { Special };
+
 function letForm(f: ListV, ctx: Ctx, scope: Scope, sequential: boolean): Value {
   const bindings = f.items[1];
   if (!bindings || (bindings.t !== 'list' && bindings.t !== 'nil')) throw new AcError('let needs a binding list');

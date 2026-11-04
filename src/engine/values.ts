@@ -82,7 +82,12 @@ export function print(x: Value): string {
     case 'sym': return x.name;
     case 'kw': return ':' + x.name;
     case 'str': return JSON.stringify(x.v);
-    case 'list': return '(' + x.items.map(print).join(' ') + ')';
+    case 'list': {
+      const h = x.items[0];
+      if (x.items.length === 2 && h.t === 'sym' && h.name === 'quote') return "'" + print(x.items[1]);
+      if (x.items.length === 2 && h.t === 'sym' && h.name === 'function') return "#'" + print(x.items[1]);
+      return '(' + x.items.map(print).join(' ') + ')';
+    }
     case 'nil': return 'nil';
     case 'true': return 't';
     case 'closure': return `#<generator ${x.name}>`;

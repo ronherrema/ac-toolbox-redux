@@ -2,6 +2,7 @@ import { Rng } from './rng.js';
 import { defaultPrefs, type Prefs } from './symbols.js';
 import type { ObjV, Value } from './values.js';
 import type { ObjectRecord } from './objects.js';
+import { defaultShapes, shapeObj } from './shapes.js';
 
 /** Everything that lives between makes: named objects, global variables, preferences. */
 export class Environment {
@@ -13,6 +14,16 @@ export class Environment {
   /** Functions defined with defun. */
   userFns = new Map<string, Value>();
   prefs: Prefs = defaultPrefs();
+
+  constructor() {
+    this.clearObjects();
+  }
+
+  /** Remove every published object except the read-only defaults (line-, sine-, expo-shape). */
+  clearObjects() {
+    this.objects.clear();
+    for (const [name, pts] of Object.entries(defaultShapes())) this.objects.set(name, shapeObj(name, pts));
+  }
 
   getObject(name: string): ObjV | undefined {
     return this.objects.get(name.toLowerCase());

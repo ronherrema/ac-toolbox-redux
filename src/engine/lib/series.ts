@@ -1,9 +1,10 @@
+import { convertObject } from './masks.js';
 import type { Ctx } from '../context.js';
 import { define } from '../define.js';
 import { AcError } from '../errors.js';
 import { numericResult, roundTo } from '../numeric.js';
 import { closure, needSequence, toSource, toNum, type Source } from '../source.js';
-import { type Value, equal, print } from '../values.js';
+import { type Value, equal, list, print } from '../values.js';
 import { given, once, pull } from './util.js';
 
 /** A shuffle bag: every element once in random order, then refill. */
@@ -83,13 +84,26 @@ define({
   name: 'read-from', aliases: ['rf'], kind: 'generator', family: 'series',
   params: ['stockpile', 'index-values'], optional: ['number', 'generator'],
   summary: 'Reads a list or stockpile in the order given by 1-based indices (a list, generator, shape or mask).',
-  impl: (a) => {
+  impl: (a, ctx) => {
     const items = needSequence(a.stockpile!, 'read-from stockpile');
     const iv = a['index-values']!;
+    let idx: Source;
     if (iv.t === 'obj' && (iv.kind === 'shape' || iv.kind === 'mask')) {
-      throw new AcError('read-from with a shape or mask arrives with shapes and masks (phase 3)');
-    }
-    const idx = toSource(iv);
+      // The shape or mask is converted to indices 1..length, NUMBER values per cycle
+      // (default 100); NUMBER may change from one cycle to the next.
+      const nSrc = given(a.number) ? toSource(a.number) : undefined;
+      const chooser = given(a.generator) && a.generator.t !== 'true' ? toSource(a.generator) : undefined;
+      let buf: Value[] = [];
+      idx = {
+        next: (c: Ctx) => {
+          if (buf.length === 0) {
+            const n = nSrc ? Math.max(1, Math.round(pull(nSrc, c, 'number').v)) : 100;
+            buf = convertObject(iv, n, { v: 1, isInt: true }, { v: items.length, isInt: true }, { chooser }, c);
+          }
+          return buf.shift()!;
+        },
+      } as Source;
+    } else idx = toSource(iv);
     return closure('read-from', (c) => {
       const n = toNum(idx.next(c), c, 'index');
       const k = Math.round(n.v);

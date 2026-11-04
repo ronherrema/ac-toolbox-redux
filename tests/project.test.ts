@@ -52,7 +52,7 @@ describe('project files', () => {
     const file = parseProject(serializeProject(new Environment(), 'empty', '0.2.6'));
     loadProject(env, file, 'replace');
     expect(env.records.size).toBe(0);
-    expect(env.objects.size).toBe(0);
+    expect([...env.objects.keys()].sort()).toEqual(['expo-shape', 'line-shape', 'sine-shape']);
   });
 
   it.each([

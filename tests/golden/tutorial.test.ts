@@ -9,7 +9,9 @@ describe('golden values from the tutorial', () => {
     expect(ev('(mm 120)')).toBe('500');
   });
 
-  it.todo('(convert sine-shape 10 40 80) = (60 73 80 78 68 54 43 40 46 59) (p. 39) — phase 3, shapes');
+  it('convert a default shape (p. 39)', () => {
+    expect(ev('(convert sine-shape 10 40 80)')).toBe('(60 73 80 78 68 54 43 40 46 59)');
+  });
 
   it('multiple-bandwidths (p. 36)', () => {
     expect(ev('(multiple-bandwidths 1 10 20 25)')).toBe('(1 2 3 4 5 6 7 8 9 10 20 21 22 23 24 25)');

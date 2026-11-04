@@ -5,6 +5,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AcError, Ctx, Environment, evaluate, formatError, lookupFn, readOne } from '../../src/engine/index.js';
 import type { Value } from '../../src/engine/values.js';
+import { TEMPLATE_TYPES } from '../../src/engine/lib/templates.js';
+import { isSpecial } from '../../src/engine/eval.js';
 
 interface Example { entry: string; n: number; expr: string }
 const examples: Example[] = JSON.parse(
@@ -43,17 +45,32 @@ function calledNames(form: Value, out = new Set<string>()): Set<string> {
 interface Result { entry: string; n: number; expr: string; status: 'ok' | 'pending' | 'needs-objects' | 'error'; detail?: string }
 
 /** Examples the reference itself says end in an error message. */
-const EXPECTED_ERRORS = new Set(['generate-range#5', 'make-chord#8', 'make-chord#9']);
+// 2-masks: the reference says examples 1-5 end in the "no value found" message, and 10-11
+// show an inconsistency in the boundaries that STOP cannot fix; the outer mask there lies
+// wholly inside the inner one at its start, so 8 and 9 (both numbered 8) fail the same way.
+const EXPECTED_ERRORS = new Set(['generate-range#5', 'make-chord#8', 'make-chord#9', '2-masks#5', '2-masks#8', '2-masks#10', '2-masks#11']);
+
+// Examples of one entry share an environment, in order, so objects defined by
+// earlier examples (usually with fill-template) are there for later ones.
+let currentEntry = '';
+let env = new Environment();
 
 const results: Result[] = examples.map((ex) => {
+  if (ex.entry !== currentEntry) { currentEntry = ex.entry; env = new Environment(); }
   let form: Value;
   try { form = readOne(ex.expr); } catch (e) {
     return { ...ex, status: 'error', detail: 'read: ' + formatError(e, ex.expr) };
   }
-  const missing = [...calledNames(form)].filter((n) => !lookupFn(n));
+  if (form.t === 'list' && form.items[0]?.t === 'sym' && form.items[0].name === 'fill-template') {
+    const type = form.items[1];
+    if (type?.t !== 'sym' || !TEMPLATE_TYPES.includes(type.name)) {
+      return { ...ex, status: 'pending', detail: `fill-template:${type?.t === 'sym' ? type.name : '?'}` };
+    }
+  }
+  const missing = [...calledNames(form)].filter((n) => !lookupFn(n) && !isSpecial(n));
   if (missing.length) return { ...ex, status: 'pending', detail: missing.join(' ') };
   try {
-    evaluate(form, new Ctx(new Environment(), 12345));
+    evaluate(form, new Ctx(env, 12345));
     if (EXPECTED_ERRORS.has(`${ex.entry}#${ex.n}`)) return { ...ex, status: 'error', detail: 'expected an error but it ran' };
     return { ...ex, status: 'ok' };
   } catch (e) {
@@ -69,7 +86,7 @@ const results: Result[] = examples.map((ex) => {
 const count = (s: Result['status']) => results.filter((r) => r.status === s).length;
 const missingFns = new Map<string, number>();
 for (const r of results) {
-  if (r.status !== 'pending' || !r.detail || r.detail.includes(':')) continue;
+  if (r.status !== 'pending' || !r.detail || (r.detail.includes(':') && !r.detail.startsWith('fill-template:'))) continue;
   for (const n of r.detail.split(' ')) missingFns.set(n, (missingFns.get(n) ?? 0) + 1);
 }
 writeFileSync(

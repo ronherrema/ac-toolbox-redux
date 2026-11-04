@@ -1,14 +1,10 @@
 {
  "total": 2435,
- "ok": 185,
- "pending": 2186,
- "needsObjects": 64,
+ "ok": 573,
+ "pending": 1823,
+ "needsObjects": 39,
  "errors": 0,
  "mostWanted": [
-  [
-   "fill-template",
-   596
-  ],
   [
    "show-help",
    99
@@ -18,72 +14,64 @@
    72
   ],
   [
+   "fill-template:transform",
+   71
+  ],
+  [
    "make-histogram",
    68
   ],
   [
-   "convert",
-   65
-  ],
-  [
-   "anything",
-   51
+   "fill-template:csound-score-object",
+   53
   ],
   [
    "without",
-   49
+   44
   ],
   [
-   "transpose",
-   39
-  ],
-  [
-   "henon",
-   39
+   "fill-template:structured-section",
+   41
   ],
   [
    "with",
    37
   ],
   [
-   "beta-value",
-   32
+   "henon",
+   34
   ],
   [
    "show-text",
    30
   ],
   [
-   "other",
-   29
+   "fill-template:osc-score-object",
+   30
+  ],
+  [
+   "fill-template:filter",
+   30
+  ],
+  [
+   "fill-template:note-section",
+   27
+  ],
+  [
+   "anything",
+   26
   ],
   [
    "lookup",
-   25
-  ],
-  [
-   "extract",
-   23
+   22
   ],
   [
    "spectrum->window",
    22
   ],
   [
-   "1/f-value",
-   21
-  ],
-  [
    "fm-chord",
    21
-  ],
-  [
-   "generate-line",
-   21
-  ],
-  [
-   "a-note",
-   20
   ],
   [
    "open-url",
@@ -94,16 +82,16 @@
    20
   ],
   [
+   "generate-line",
+   20
+  ],
+  [
    "read-spectrum-file",
    20
   ],
   [
-   "stretch",
+   "transpose",
    19
-  ],
-  [
-   "exponential-value",
-   18
   ],
   [
    "help->file",
@@ -114,10 +102,6 @@
    17
   ],
   [
-   "group",
-   16
-  ],
-  [
    "midi->notename",
    16
   ],
@@ -126,15 +110,7 @@
    16
   ],
   [
-   "sine",
-   16
-  ],
-  [
    "find-range",
-   16
-  ],
-  [
-   "get-length",
    16
   ],
   [
@@ -146,24 +122,48 @@
    16
   ],
   [
-   "take-one",
-   16
-  ],
-  [
    "rearrange-stockpile",
    15
   ],
   [
+   "fill-template:make-midi-data-stream",
+   15
+  ],
+  [
+   "all-intervals",
+   14
+  ],
+  [
+   "pitch-class",
+   14
+  ],
+  [
+   "filter-stockpile",
+   14
+  ],
+  [
+   "make-lookup-table",
+   14
+  ],
+  [
+   "act-if",
+   13
+  ],
+  [
    "duplicates",
-   15
+   13
   ],
   [
-   "expcurve-value",
-   15
+   "rs",
+   13
   ],
   [
-   "noise-value",
-   15
+   "take-one",
+   13
+  ],
+  [
+   "read-permutation",
+   12
   ]
  ],
  "errorsDetail": []

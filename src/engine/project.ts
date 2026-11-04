@@ -20,7 +20,7 @@ export interface ProjectFile {
   records: ObjectRecord[];
 }
 
-const TYPES: ObjectType[] = ['data-section', 'stockpile'];
+const TYPES: ObjectType[] = ['data-section', 'stockpile', 'shape', 'mask'];
 
 export class ProjectError extends Error {}
 

@@ -1,0 +1,43 @@
+// (fill-template type name args...) defines and makes an object from text, as
+// the reference's examples do. Arguments are not evaluated: they become the
+// object's field texts, exactly as if typed into its editor.
+
+import { defineSpecial } from '../eval.js';
+import { AcError } from '../errors.js';
+import { makeObject, type ObjectRecord } from '../objects.js';
+import { type Value, print, sym } from '../values.js';
+
+const text = (v: Value | undefined) => (v === undefined || v.t === 'nil' ? '' : print(v));
+/** A quoted list typed into a "values" field loses its quote, as the dialog would. */
+const unquoted = (v: Value) => (v.t === 'list' && v.items[0]?.t === 'sym' && v.items[0].name === 'quote' ? print(v.items[1]) : print(v));
+
+type Builder = (name: string, a: Value[]) => ObjectRecord;
+
+const BUILDERS: Record<string, Builder> = {
+  'data-section': (name, a) => ({
+    name, type: 'data-section',
+    input: { clock: text(a[0]), number: text(a[1]), rhythm: text(a[2]), pitch: text(a[3]), velocity: text(a[4]), channel: text(a[5]), delay: text(a[6]) },
+  }),
+  'specify-stockpile': (name, a) => ({ name, type: 'stockpile', mode: 'specify', input: { values: a.map(print).join(' ') } }),
+  'generate-stockpile': (name, a) => ({ name, type: 'stockpile', mode: 'generate', input: { number: text(a[0]), generator: text(a[1]) } }),
+  'construct-stockpile': (name, a) => ({ name, type: 'stockpile', mode: 'construct', input: { expression: text(a[0]) } }),
+  'specify-shape': (name, a) => ({ name, type: 'shape', mode: 'specify', input: { values: a.map(unquoted).join(' ').replace(/^\((.*)\)$/s, '$1') } }),
+  'generate-shape': (name, a) => ({ name, type: 'shape', mode: 'generate', input: { number: text(a[0]), generator: text(a[1]) } }),
+  'specify-mask': (name, a) => ({ name, type: 'mask', mode: 'specify', input: { top: unquoted(a[0] ?? sym('nil')), bottom: unquoted(a[1] ?? sym('nil')) } }),
+  'generate-mask': (name, a) => ({ name, type: 'mask', mode: 'generate', input: { number: text(a[0]), top: text(a[1]), bottom: text(a[2]) } }),
+};
+
+defineSpecial('fill-template', (form, ctx) => {
+  const [, typeV, nameV, ...args] = form.items;
+  if (typeV?.t !== 'sym') throw new AcError('fill-template needs an object type, e.g. data-section');
+  const build = BUILDERS[typeV.name];
+  if (!build) {
+    throw new AcError(`fill-template ${typeV.name} is not available yet (later phase 4-6 or out of scope)`);
+  }
+  if (nameV?.t !== 'sym') throw new AcError('fill-template needs a name for the object');
+  const rec = build(nameV.name, args);
+  makeObject(ctx.env, rec, ctx.rng.u32());
+  return ctx.env.getObject(nameV.name)!;
+});
+
+export const TEMPLATE_TYPES = Object.keys(BUILDERS);
