@@ -1,6 +1,6 @@
 {
   "name": "data-sections",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "type": "module",
   "description": "Algorithmic composition engine: data sections to MIDI (private rebuild).",
@@ -12,7 +12,8 @@
     "repl": "tsx scripts/repl.ts",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "predev": "node -e \"console.log('\\n  Data Sections v' + require('./package.json').version + '\\n  folder: ' + process.cwd() + '\\n')\""
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

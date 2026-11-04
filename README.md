@@ -19,6 +19,11 @@ npm run dev          # then open http://localhost:5173 in Chrome, Edge or Firefo
 4. **Export .mid** writes format 1 (one track per channel) or format 0. The tempo defaults
    to the section's clock as a metronome mark, so one clock unit = one beat.
 
+When `npm run dev` starts it prints the version and the folder it is serving, and the same
+version appears next to the title and in the browser tab. Each archive unpacks into a folder
+named after its version (e.g. `data-sections-0.2.5`). If you delete a folder, open a new terminal
+or `cd` into the new one: a terminal left inside a deleted folder keeps serving the old files.
+
 Work is saved in the browser automatically (environment files come in phase 4). Web MIDI
 needs `localhost` or https; Safari has no Web MIDI.
 
