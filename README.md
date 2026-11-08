@@ -1,7 +1,7 @@
 # data-sections
 
 A private browser rebuild of the data-section side of an algorithmic composition
-toolbox, producing MIDI. This repository holds **phases 1 to 3**: the engine core, data
+toolbox, producing MIDI. This repository holds **phases 1 to 4**: the engine core, data
 sections, stockpiles, shapes and masks, MIDI file export, Web MIDI playback, projects, the
 interface, and most of the generator and tool library.
 See the build spec doc for the full plan.
@@ -48,6 +48,41 @@ npm run extract-examples   # regenerate fixtures/reference-examples.json
 ```
 
 The engine, REPL and tests need only Node 20+; the app needs a browser.
+
+## Keyboard
+
+| Keys | Does |
+| --- | --- |
+| Ctrl/Cmd-P | play or stop (works while typing in a field) |
+| Ctrl/Cmd-. or Esc | stop |
+| Alt-L | loop on or off |
+| Ctrl/Cmd-Enter in a field | make |
+| Ctrl/Cmd-click Make | specify without making |
+| F1 | help for the name at the cursor |
+
+## Combining, controllers and schemes (phase 4)
+
+**+ More…** offers the phase 4 objects:
+
+- **Sequential section**: sections one after another, `s1 s2 2 s1` (a number is a gap in seconds).
+- **Parallel section**: sections together, `s1 2 s2` (a number delays only the next section).
+- **Timed section**: start times, `0 s1 4.5 s2`.
+- **Generate sequential / parallel section**: N variants of a section (or of sections chosen by
+  a generator, e.g. `(random-choice '(ds1 ds2))`), with an offset (seconds) between them or from
+  the start, optionally remaking other objects (or applying a scheme) before each variant.
+- **Controller**: a value source that remembers where it is between makes. Put its name in a
+  field and each make takes the next value: a controller of `'(10 20 30)` in Number gives 10,
+  then 20, then 30 events. The right panel shows its history; Restart starts it again.
+  `(sync c)` follows another controller; `take-one`, `get-most-recent` read it from code.
+- **Scheme of variations**: names of objects to make in order. **Apply scheme** makes them.
+
+**Specify** saves an object's input without making it (top-down work: specify everything,
+then make it with a scheme). **Make variant** makes a new object with the same input and new
+values. In code: `vary`, `remake&vary`, `make-many-variants`, `apply-object`, `define`.
+
+Combined sections use the current values of their members. Remaking a member marks the
+combination stale; remake it (or put both in a scheme) to update it. A controller's position
+is not saved in project files: after opening a project, controllers start again.
 
 ## Help
 

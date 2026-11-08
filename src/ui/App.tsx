@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AcError, Ctx, Environment, evalAll, formatError, makeObject, print, removeObject, Rng,
-  lookupFn, signature, type ObjectMode, type ObjectRecord, type ObjectType, type SectionOutput, type Value,
+  AcError, Ctx, Environment, evalAll, formatError, makeObject, print, removeObject, Rng, specifyObject, applyScheme,
+  isSectionType, lookupFn, signature, type ControllerOutput, type ObjectMode, type ObjectRecord, type ObjectType,
+  type SchemeOutput, type SectionOutput, type Value,
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
@@ -67,14 +68,48 @@ const MODES: Partial<Record<ObjectType, { value: ObjectMode; label: string }[]>>
   mask: [{ value: 'draw', label: 'Draw' }, { value: 'specify', label: 'Specify' }, { value: 'generate', label: 'Generate' }],
 };
 
+const GEN_FIELDS = (parallel: boolean): Field[] => [
+  { key: 'number', label: 'Number', multiline: false, hint: 'how many variants' },
+  { key: 'offset', label: 'Offset', multiline: false, hint: parallel ? 'seconds from the start for each variant after the first, e.g. 0 or (rv 0.0 5)' : 'seconds between variants, e.g. 0 or (rv 1.0 3)' },
+  { key: 'sections', label: 'Sections', multiline: true, hint: "the section to vary, or a chooser: ds1 or (random-choice '(ds1 ds2))" },
+  { key: 'remake', label: 'Remake', multiline: false, hint: 'optional: objects or schemes to remake before each variant, e.g. st' },
+];
+
+/** Fields of the object types that have a single form. */
+const SINGLE_FIELDS: Partial<Record<ObjectType, Field[]>> = {
+  'sequential-section': [{ key: 'sections', label: 'Sections', multiline: true, hint: 'sections in order; a number is a gap in seconds: s1 s2 2 s1' }],
+  'parallel-section': [{ key: 'sections', label: 'Sections', multiline: true, hint: 'sections heard together; a number delays the next one (seconds): s1 2 s2' }],
+  'timed-section': [{ key: 'sections', label: 'Sections', multiline: true, hint: 'start time in seconds, then a section: 0 s1 4.5 s2' }],
+  'generate-sequential': GEN_FIELDS(false),
+  'generate-parallel': GEN_FIELDS(true),
+  controller: [{ key: 'values', label: 'Values', multiline: true, hint: "a list, generator or stockpile: '(10 20 30) or (series-value 1 5)" }],
+  scheme: [{ key: 'objects', label: 'Objects', multiline: true, hint: 'names of objects to make, in this order: st ds1 seq1' }],
+};
+
+/** The object types offered under "More objects", with what each is. */
+const MORE_TYPES: { type: ObjectType; label: string }[] = [
+  { type: 'sequential-section', label: 'Sequential section' },
+  { type: 'parallel-section', label: 'Parallel section' },
+  { type: 'timed-section', label: 'Timed section' },
+  { type: 'generate-sequential', label: 'Generate sequential section' },
+  { type: 'generate-parallel', label: 'Generate parallel section' },
+  { type: 'controller', label: 'Controller' },
+  { type: 'scheme', label: 'Scheme of variations' },
+];
+
 function fieldsFor(d: Draft | undefined): Field[] {
   if (!d) return [];
   if (d.type === 'data-section') return DS_FIELDS;
+  if (SINGLE_FIELDS[d.type]) return SINGLE_FIELDS[d.type]!;
   const table = (d.type === 'stockpile' ? STOCK_FIELDS : d.type === 'shape' ? SHAPE_FIELDS : MASK_FIELDS) as Record<string, Field[]>;
   return table[d.mode ?? 'specify'] ?? [];
 }
 
-const BADGE: Record<ObjectType, string> = { 'data-section': 'section', stockpile: 'stockpile', shape: 'shape', mask: 'mask' };
+const BADGE: Record<ObjectType, string> = {
+  'data-section': 'section', stockpile: 'stockpile', shape: 'shape', mask: 'mask',
+  'sequential-section': 'sequential', 'parallel-section': 'parallel', 'timed-section': 'timed',
+  'generate-sequential': 'gen. seq.', 'generate-parallel': 'gen. par.', controller: 'controller', scheme: 'scheme',
+};
 
 /** Points of a made shape or mask, or undefined for other objects. */
 function linesOf(r: ObjectRecord | undefined): number[][] | undefined {
@@ -88,6 +123,8 @@ function linesOf(r: ObjectRecord | undefined): number[][] | undefined {
 function madeSummary(r: ObjectRecord): string {
   const out = r.output;
   if (isSection(out)) return `${out.count} events, ${out.notes.length} notes, ${(out.duration / 1000).toFixed(2)} s`;
+  if (r.type === 'controller') return `restarted (${(out as ControllerOutput).history.length} values given so far)`;
+  if (r.type === 'scheme') return `${(out as SchemeOutput).objects.length} objects; Apply scheme makes them in order`;
   const o = out as { values?: unknown[]; points?: number[]; top?: number[] };
   if (o.points) return `${o.points.length} points`;
   if (o.top) return `${o.top.length} points per line`;
@@ -194,8 +231,20 @@ export function App() {
   };
 
   const newObject = (type: ObjectType) => {
-    const name = uniqueName(env, BADGE[type]);
-    const d: Draft = type === 'data-section'
+    const name = uniqueName(env, BADGE[type].replace(/\W+/g, '-').replace(/-$/, ''));
+    const secs = [...env.records.values()].filter((r) => isSectionType(r.type) && r.output).map((r) => r.name);
+    const two = secs.slice(0, 2).join(' ') || 'section1';
+    const single: Partial<Record<ObjectType, Record<string, string>>> = {
+      'sequential-section': { sections: two },
+      'parallel-section': { sections: two },
+      'timed-section': { sections: secs.length > 1 ? `0 ${secs[0]} 2 ${secs[1]}` : `0 ${two}` },
+      'generate-sequential': { number: '3', offset: '0', sections: secs[0] ?? 'section1', remake: '' },
+      'generate-parallel': { number: '3', offset: '(rv 0.0 2)', sections: secs[0] ?? 'section1', remake: '' },
+      controller: { values: "'(10 20 30)" },
+      scheme: { objects: secs.slice(0, 2).join(' ') },
+    };
+    const d: Draft = single[type] ? { name, type, input: single[type]! }
+      : type === 'data-section'
       ? { name, type, input: { clock: '100', number: '20', rhythm: '1', pitch: '(random-value c3 c5)', velocity: 'mf', channel: '1', delay: '' } }
       : type === 'stockpile' ? { name, type, mode: 'specify', input: { values: 'c4 d4 e4 f4 g4' } }
       : type === 'shape' ? { name, type, mode: 'draw', input: { values: '0 50 100 50' } }
@@ -232,6 +281,42 @@ export function App() {
       setErr({ field: e instanceof AcError ? e.field : undefined, message: formatError(e, e instanceof AcError && e.field ? draftNow.input[e.field] : undefined) });
       setNotice('');
     }
+  };
+
+  /** Save the input without making (top-down work; make later, e.g. with a scheme). */
+  const specify = () => {
+    if (!draft) return;
+    try {
+      specifyObject(env, draft);
+      setErr(null);
+      setNotice(`Specified ${draft.name}: its input is saved but it is not made. Make it (or apply a scheme that includes it) once its parts exist.`);
+      setSelected(draft.name.toLowerCase());
+      changed();
+    } catch (e) { setErr({ message: formatError(e) }); }
+  };
+
+  /** A new object with the same input, made with a new seed. */
+  const makeVariant = () => {
+    if (!record) return;
+    const name = uniqueName(env, `${record.name}-v`);
+    try {
+      const { record: made } = makeObject(env, { ...record, name, output: undefined, stale: false }, Rng.freshSeed());
+      setSelected(made.name.toLowerCase());
+      setDraft(structuredClone(made));
+      setErr(null);
+      setNotice(`Made ${made.name}, a variant of ${record.name}: ${madeSummary(made)}.`);
+      changed();
+    } catch (e) { setErr({ message: formatError(e) }); }
+  };
+
+  const runScheme = () => {
+    if (!record) return;
+    try {
+      const made = applyScheme(env, record.name);
+      setErr(null);
+      setNotice(`Applied ${record.name}: made ${made.join(', ')} in that order.`);
+      changed();
+    } catch (e) { setErr({ message: formatError(e) }); }
   };
 
   const remove = () => {
@@ -272,14 +357,29 @@ export function App() {
     setPlaying(true);
   };
 
+  // Keyboard shortcuts work everywhere, including inside the fields, so none of them
+  // is a key that types something: Ctrl/Cmd-P plays or stops, Ctrl/Cmd-. and Esc stop,
+  // Alt-L switches looping.
+  const keys = useRef({ play, stop, playing, loop });
+  keys.current = { play, stop, playing, loop };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { stop(); setHelp((h) => (h.open ? { open: false } : h)); }
-      if (e.key === 'F1') { e.preventDefault(); setHelp((h) => (h.open ? h : { open: true })); }
+      const mod = e.ctrlKey || e.metaKey;
+      const k = keys.current;
+      if (e.key === 'Escape') { k.stop(); setHelp((h) => (h.open ? { open: false } : h)); }
+      else if (e.key === 'F1') { e.preventDefault(); setHelp((h) => (h.open ? h : { open: true })); }
+      else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyP') { e.preventDefault(); if (k.playing) k.stop(); else k.play(); }
+      else if (mod && e.key === '.') { e.preventDefault(); k.stop(); }
+      else if (e.altKey && !mod && e.code === 'KeyL') {
+        e.preventDefault();
+        const next = !k.loop;
+        setLoop(next);
+        player.current?.setLoop(next);
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); player.current?.stop(); };
-  }, [stop]);
+    window.addEventListener('keydown', onKey, true);
+    return () => { window.removeEventListener('keydown', onKey, true); player.current?.stop(); };
+  }, []);
 
   const exportMidi = () => {
     if (!section || !record) return;
@@ -392,6 +492,15 @@ export function App() {
           <button onClick={() => newObject('stockpile')}>+ Stockpile</button>
           <button onClick={() => newObject('shape')}>+ Shape</button>
           <button onClick={() => newObject('mask')}>+ Mask</button>
+          <select
+            className="more-objects"
+            value=""
+            aria-label="More object types"
+            onChange={(e) => { if (e.target.value) newObject(e.target.value as ObjectType); }}
+          >
+            <option value="">+ More…</option>
+            {MORE_TYPES.map((m) => <option key={m.type} value={m.type}>{m.label}</option>)}
+          </select>
         </div>
         <input className="filter" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter objects" />
         <ul>
@@ -472,7 +581,18 @@ export function App() {
             {draft.comment && <p className="comment">{draft.comment}</p>}
 
             <div className="actions">
-              <button className="primary" onClick={() => make(false)} title="Cmd/Ctrl-Enter">Make</button>
+              <button
+                className="primary"
+                onClick={(e) => (e.metaKey || e.ctrlKey ? specify() : make(false))}
+                title={draft.type === 'controller' ? 'Make (or remake) the controller: it starts again from its first value. Cmd/Ctrl-Enter' : 'Cmd/Ctrl-Enter. Cmd/Ctrl-click: specify without making'}
+              >
+                {draft.type === 'controller' && record?.output ? 'Restart' : 'Make'}
+              </button>
+              <button onClick={specify} title="Save the input without making the object (Cmd/Ctrl-click Make)">Specify</button>
+              {record?.output && record.type === 'scheme' && <button onClick={runScheme}>Apply scheme</button>}
+              {record?.output && record.type !== 'scheme' && record.type !== 'controller' && (
+                <button onClick={makeVariant} title="A new object with the same input and new values">Make variant</button>
+              )}
               <label className="inline seed">
                 Seed
                 <input value={seedText} onChange={(e) => setSeedText(e.target.value)} inputMode="numeric" aria-label="Seed" />
@@ -497,7 +617,14 @@ export function App() {
             <h2>{record.name}</h2>
             {madeLines
               ? <LineCanvas lines={madeLines} height={120} ariaLabel={`${record.type} ${record.name}`} />
-              : <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values })}</p>}
+              : record.type === 'controller'
+                ? <>
+                    <p className="muted small">History, most recent last ({(record.output as ControllerOutput).history.length} values). Each make of an object that uses {record.name} takes the next value.</p>
+                    <p className="mono">{print({ t: 'list', items: (record.output as ControllerOutput).history.slice(-200) })}</p>
+                  </>
+                : record.type === 'scheme'
+                  ? <ol className="scheme-list">{(record.output as SchemeOutput).objects.map((n, i) => <li key={i} className="mono">{n}{env.records.has(n.toLowerCase()) ? '' : ' (not defined)'}</li>)}</ol>
+                  : <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values ?? [] })}</p>}
           </div>
         )}
         <div className="repl">
@@ -529,9 +656,9 @@ export function App() {
           {section && record ? (
             <>
               {playing
-                ? <button className="primary" onClick={stop} title="Esc">Stop</button>
-                : <button className="primary" onClick={play}>{selection ? 'Play selection' : 'Play'}</button>}
-              <label className="inline"><input type="checkbox" checked={loop} onChange={(e) => { setLoop(e.target.checked); player.current?.setLoop(e.target.checked); }} /> Loop</label>
+                ? <button className="primary" onClick={stop} title="Stop: Ctrl/Cmd-P, Ctrl/Cmd-. or Esc">Stop</button>
+                : <button className="primary" onClick={play} title="Play: Ctrl/Cmd-P">{selection ? 'Play selection' : 'Play'}</button>}
+              <label className="inline" title="Loop: Alt-L"><input type="checkbox" checked={loop} onChange={(e) => { setLoop(e.target.checked); player.current?.setLoop(e.target.checked); }} /> Loop</label>
               <p className="info">
                 {record.name}: {section.count} events, {section.notes.length} notes, {(section.duration / 1000).toFixed(2)} s, seed {record.seed}
                 {record.stale ? ' · out of date' : ''}
@@ -545,7 +672,7 @@ export function App() {
               <button onClick={exportMidi}>Export .mid</button>
             </>
           ) : (
-            <><p className="info">{record && record.type !== 'data-section' ? `A ${BADGE[record.type]} has no piano roll; it is shown on the right.` : 'Make a data section to see its piano roll here.'}</p><span className="spacer" /></>
+            <><p className="info">{record && !isSectionType(record.type) ? `A ${BADGE[record.type]} has no piano roll; it is shown on the right.` : record && !record.output ? `${record.name} is specified but not made.` : 'Make a section to see its piano roll here.'}</p><span className="spacer" /></>
           )}
           <button
             className="chevron"

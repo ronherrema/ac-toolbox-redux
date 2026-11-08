@@ -429,7 +429,8 @@ export function makeObject(env: Environment, rec: ObjectRecord, seed: number = R
   // Anything that used this object now holds outdated values.
   const staled: string[] = [];
   for (const [k, other] of env.records) {
-    if (k === rec.name.toLowerCase() || !other.output) continue;
+    // A scheme only lists names to make, so it never holds outdated values.
+    if (k === rec.name.toLowerCase() || !other.output || other.type === 'scheme') continue;
     if (referencedNames(other).has(rec.name.toLowerCase())) {
       env.records.set(k, { ...other, stale: true });
       staled.push(other.name);

@@ -119,6 +119,12 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy }: Props
                   <li>click a NAME IN CAPITALS in a help text to follow it.</li>
                 </ul>
                 <p>Each example has <strong>Run</strong>, which shows the result here, and <strong>Copy</strong>, which puts it in the expressions box to edit. Examples that make objects (<code>fill-template</code>) add them to your project, so run them in order.</p>
+                <h3>Keyboard</h3>
+                <ul>
+                  <li><kbd>Ctrl/Cmd-P</kbd> play or stop · <kbd>Ctrl/Cmd-.</kbd> or <kbd>Esc</kbd> stop · <kbd>Alt-L</kbd> loop on or off</li>
+                  <li><kbd>Ctrl/Cmd-Enter</kbd> in a field: make · Ctrl/Cmd-click Make: specify without making</li>
+                  <li><kbd>F1</kbd> help for the name at the cursor</li>
+                </ul>
                 <p className="muted">Entries marked n/a are not part of this app: either a later phase or outside its scope (Csound, OSC, note structures, spectrum files, the original's menus).</p>
               </div>
             )

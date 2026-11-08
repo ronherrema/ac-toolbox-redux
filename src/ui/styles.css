@@ -190,3 +190,6 @@ kbd { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--borde
 .help-article a { color: var(--accent); }
 .help-plot { padding: 6px 8px 0; border-top: 1px dashed var(--border); }
 .repl-log .line-canvas { margin: 4px 0; }
+.more-objects { font-size: 13px; max-width: 100%; }
+.scheme-list { margin: 4px 0 0; padding-left: 22px; }
+.scheme-list li { margin: 2px 0; }
