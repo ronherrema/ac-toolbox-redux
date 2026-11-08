@@ -150,9 +150,8 @@ export class Player {
 
   /**
    * Stop now: drop queued messages, end sounding notes and send All Notes Off on
-   * every channel. Browsers that cannot cancel queued messages (Chrome) may still
-   * send notes queued for the next LOOKAHEAD_MS, so the offs are sent again just
-   * after the last queued message.
+   * every channel. Notes queued for the next LOOKAHEAD_MS may still be sent even if
+   * the queue is cleared, so the offs are sent again just after the last queued one.
    */
   stop() {
     const wasPlaying = this.timer !== undefined;
@@ -168,7 +167,9 @@ export class Player {
     }
     for (let ch = 0; ch < 16; ch++) offs.push([0xb0 | ch, 123, 0]);
     for (const m of offs) this.out.send(m);
-    if (later !== undefined && !this.out.clear) for (const m of offs) this.out.send(m, later);
+    // Always, even when the output says it can clear its queue: on Linux, Chrome
+    // offers clear() but notes already handed on to the system still sound.
+    if (later !== undefined) for (const m of offs) this.out.send(m, later);
     this.sounding.clear();
     this.channels.clear();
     this.lastAt = 0;

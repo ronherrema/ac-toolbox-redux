@@ -1,6 +1,6 @@
 {
   "name": "data-sections",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "type": "module",
   "description": "Algorithmic composition engine: data sections to MIDI (private rebuild).",

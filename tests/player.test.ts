@@ -105,6 +105,19 @@ describe('player', () => {
     p.stop();
   });
 
+  it('the offs are sent again after the last queued message, even when the output can clear', () => {
+    const time = new FakeTime(), out = new FakeOut();
+    const p = new Player(out, time);
+    p.play(toEvents(notes).events);
+    time.advance(460);
+    const lastQueued = Math.max(...out.sent.map((m) => m.at ?? 0));
+    out.sent = [];
+    p.stop();
+    const late = out.sent.filter((m) => m.at !== undefined && m.at > lastQueued);
+    expect(late.some((m) => m.data[0] === 0x80 && m.data[1] === 61)).toBe(true);
+    expect(late.filter((m) => m.data[1] === 123)).toHaveLength(16);
+  });
+
   it('when queued messages cannot be cancelled, the offs are sent again after the last queued one', () => {
     const time = new FakeTime();
     const sent: { data: number[]; at?: number }[] = [];
