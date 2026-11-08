@@ -122,6 +122,7 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy }: Props
                 <h3>Keyboard</h3>
                 <ul>
                   <li><kbd>Ctrl/Cmd-P</kbd> play or stop · <kbd>Ctrl/Cmd-.</kbd> or <kbd>Esc</kbd> stop · <kbd>Alt-L</kbd> loop on or off</li>
+                  <li><kbd>Ctrl/Cmd-Shift-.</kbd> all notes off on every channel (stuck notes)</li>
                   <li><kbd>Ctrl/Cmd-Enter</kbd> in a field: make · Ctrl/Cmd-click Make: specify without making</li>
                   <li><kbd>F1</kbd> help for the name at the cursor</li>
                 </ul>

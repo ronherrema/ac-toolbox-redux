@@ -6,7 +6,7 @@ import {
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
-import { Player } from '../io/player.js';
+import { allNotesOff, Player } from '../io/player.js';
 import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, savedPort, savePort, type PortInfo } from '../io/webmidi.js';
 import { ExprField } from './components/ExprField.js';
 import { PianoRoll } from './components/PianoRoll.js';
@@ -342,6 +342,16 @@ export function App() {
 
   const stop = useCallback(() => { player.current?.stop(); setPlaying(false); }, []);
 
+  /** Stuck notes: stop, then silence every note on every channel of the chosen output. */
+  const panic = () => {
+    player.current?.stop();
+    setPlaying(false);
+    const out = portId ? getOutput(portId) : undefined;
+    if (!out) { setNotice('No MIDI output is chosen, so there is nothing to silence.'); return; }
+    allNotesOff(out);
+    setNotice('All notes off sent on all 16 channels.');
+  };
+
   const play = () => {
     if (!section) { setNotice('Make the section first.'); return; }
     const out = portId ? getOutput(portId) : undefined;
@@ -359,9 +369,9 @@ export function App() {
 
   // Keyboard shortcuts work everywhere, including inside the fields, so none of them
   // is a key that types something: Ctrl/Cmd-P plays or stops, Ctrl/Cmd-. and Esc stop,
-  // Alt-L switches looping.
-  const keys = useRef({ play, stop, playing, loop });
-  keys.current = { play, stop, playing, loop };
+  // Ctrl/Cmd-Shift-. sends all notes off, Alt-L switches looping.
+  const keys = useRef({ play, stop, panic, playing, loop });
+  keys.current = { play, stop, panic, playing, loop };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
@@ -369,6 +379,7 @@ export function App() {
       if (e.key === 'Escape') { k.stop(); setHelp((h) => (h.open ? { open: false } : h)); }
       else if (e.key === 'F1') { e.preventDefault(); setHelp((h) => (h.open ? h : { open: true })); }
       else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyP') { e.preventDefault(); if (k.playing) k.stop(); else k.play(); }
+      else if (mod && e.shiftKey && e.code === 'Period') { e.preventDefault(); k.panic(); }
       else if (mod && e.key === '.') { e.preventDefault(); k.stop(); }
       else if (e.altKey && !mod && e.code === 'KeyL') {
         e.preventDefault();
@@ -673,6 +684,9 @@ export function App() {
             </>
           ) : (
             <><p className="info">{record && !isSectionType(record.type) ? `A ${BADGE[record.type]} has no piano roll; it is shown on the right.` : record && !record.output ? `${record.name} is specified but not made.` : 'Make a section to see its piano roll here.'}</p><span className="spacer" /></>
+          )}
+          {ports.length > 0 && (
+            <button className="quiet" onClick={panic} title="All notes off on every channel, for stuck notes (Ctrl/Cmd-Shift-.)">All notes off</button>
           )}
           <button
             className="chevron"

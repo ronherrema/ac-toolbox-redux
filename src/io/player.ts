@@ -48,6 +48,8 @@ export class Player {
   /** key "ch:key" -> scheduled off time (absolute) of notes that are on */
   private sounding = new Map<string, number>();
   private channels = new Set<number>();
+  /** timestamp of the latest message sent (absolute) */
+  private lastAt = 0;
 
   constructor(private out: MidiOut, private timers: Timers = browserTimers) {}
 
@@ -73,7 +75,7 @@ export class Player {
   }
 
   play(events: MidiEvent[], opts: PlayOptions = {}) {
-    this.stop();
+    if (this.playing) this.stop();
     this.from = opts.from ?? 0;
     this.to = opts.to ?? Infinity;
     this.loop = !!opts.loop && this.canLoop();
@@ -121,6 +123,7 @@ export class Player {
       const at = this.startAt + e.time;
       if (at > horizon) return;
       this.idx++;
+      this.lastAt = Math.max(this.lastAt, at);
       const id = `${e.ch}:${e.key}`;
       if (e.kind === 'on') {
         this.out.send([0x90 | (e.ch - 1), e.key, e.vel], at);
@@ -145,22 +148,47 @@ export class Player {
     cb?.();
   }
 
-  /** Stop now: drop queued messages, end sounding notes, All Notes Off. */
+  /**
+   * Stop now: drop queued messages, end sounding notes and send All Notes Off on
+   * every channel. Browsers that cannot cancel queued messages (Chrome) may still
+   * send notes queued for the next LOOKAHEAD_MS, so the offs are sent again just
+   * after the last queued message.
+   */
   stop() {
-    if (this.timer === undefined) return;
-    this.timers.clearInterval(this.timer);
+    const wasPlaying = this.timer !== undefined;
+    if (wasPlaying) this.timers.clearInterval(this.timer);
     this.timer = undefined;
     this.out.clear?.();
     const now = this.timers.now();
-    for (const [id, offAt] of this.sounding) {
-      if (offAt > now - 1 || this.out.clear) {
-        const [ch, key] = id.split(':').map(Number);
-        this.out.send([0x80 | (ch - 1), key, 0]);
-      }
+    const later = this.lastAt > now ? this.lastAt + 1 : undefined;
+    const offs: number[][] = [];
+    for (const id of this.sounding.keys()) {
+      const [ch, key] = id.split(':').map(Number);
+      offs.push([0x80 | (ch - 1), key, 0]);
     }
-    for (const ch of this.channels) this.out.send([0xb0 | (ch - 1), 123, 0]);
+    for (let ch = 0; ch < 16; ch++) offs.push([0xb0 | ch, 123, 0]);
+    for (const m of offs) this.out.send(m);
+    if (later !== undefined && !this.out.clear) for (const m of offs) this.out.send(m, later);
     this.sounding.clear();
     this.channels.clear();
+    this.lastAt = 0;
     this.onEnd = undefined;
   }
+}
+
+/**
+ * Panic: silence everything on every channel, whatever is playing it. Sends sustain
+ * off, All Sound Off and All Notes Off, plus a note-off for every key (for synths that
+ * ignore the controller messages), now and again a moment later.
+ */
+export function allNotesOff(out: MidiOut, timers: Timers = browserTimers) {
+  out.clear?.();
+  const msgs: number[][] = [];
+  for (let ch = 0; ch < 16; ch++) {
+    msgs.push([0xb0 | ch, 64, 0], [0xb0 | ch, 120, 0], [0xb0 | ch, 123, 0]);
+    for (let key = 0; key < 128; key++) msgs.push([0x80 | ch, key, 0]);
+  }
+  for (const m of msgs) out.send(m);
+  const again = timers.now() + LOOKAHEAD_MS + 50;
+  for (const m of msgs) out.send(m, again);
 }

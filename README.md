@@ -56,6 +56,7 @@ The engine, REPL and tests need only Node 20+; the app needs a browser.
 | Ctrl/Cmd-P | play or stop (works while typing in a field) |
 | Ctrl/Cmd-. or Esc | stop |
 | Alt-L | loop on or off |
+| Ctrl/Cmd-Shift-. | all notes off on all 16 channels (stuck notes); also the All notes off button |
 | Ctrl/Cmd-Enter in a field | make |
 | Ctrl/Cmd-click Make | specify without making |
 | F1 | help for the name at the cursor |

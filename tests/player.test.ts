@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toEvents } from '../src/engine/midi/events.js';
 import type { Note } from '../src/engine/sections/types.js';
-import { Player, type MidiOut, type Timers } from '../src/io/player.js';
+import { allNotesOff, Player, type MidiOut, type Timers } from '../src/io/player.js';
 
 class FakeTime implements Timers {
   t = 0;
@@ -55,7 +55,9 @@ describe('player', () => {
     p.stop();
     expect(out.cleared).toBe(1);
     expect(out.sent.some((s) => s.data[0] === 0x80 && s.data[1] === 61)).toBe(true);
-    expect(out.sent.at(-1)!.data).toEqual([0xb0, 123, 0]);
+    // All Notes Off on all 16 channels, not only the ones the section used.
+    const cc123 = out.sent.filter((m) => (m.data[0] & 0xf0) === 0xb0 && m.data[1] === 123);
+    expect(cc123.map((m) => m.data[0] & 0x0f)).toEqual([...Array(16).keys()]);
     time.advance(5000);
     expect(out.sent.filter((s) => s.data[0] === 0x90)).toHaveLength(0);
   });
@@ -101,5 +103,31 @@ describe('player', () => {
     expect(at60.length).toBeGreaterThanOrEqual(2);
     expect(at60[1] - at60[0]).toBe(2000);
     p.stop();
+  });
+
+  it('when queued messages cannot be cancelled, the offs are sent again after the last queued one', () => {
+    const time = new FakeTime();
+    const sent: { data: number[]; at?: number }[] = [];
+    const out: MidiOut = { send: (data, at) => { sent.push({ data, at }); } };   // no clear(), like Chrome
+    const p = new Player(out, time);
+    p.play(toEvents(notes).events);
+    time.advance(460);                       // the note-on at 500 ms is already queued
+    const lastQueued = Math.max(...sent.map((m) => m.at ?? 0));
+    sent.length = 0;
+    p.stop();
+    const late = sent.filter((m) => m.at !== undefined);
+    expect(late.length).toBeGreaterThan(16);
+    expect(late.every((m) => m.at! > lastQueued)).toBe(true);
+    expect(late.some((m) => m.data[0] === 0x80 && m.data[1] === 61)).toBe(true);
+  });
+
+  it('allNotesOff silences every key on every channel, now and again a moment later', () => {
+    const time = new FakeTime(), out = new FakeOut();
+    allNotesOff(out, time);
+    expect(out.cleared).toBe(1);
+    const now = out.sent.filter((m) => m.at === undefined);
+    expect(now.filter((m) => (m.data[0] & 0xf0) === 0x80)).toHaveLength(16 * 128);
+    expect(now.filter((m) => m.data[1] === 123 && (m.data[0] & 0xf0) === 0xb0)).toHaveLength(16);
+    expect(out.sent.filter((m) => m.at !== undefined)).toHaveLength(now.length);
   });
 });
