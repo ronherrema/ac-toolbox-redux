@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 1409,
- "pending": 982,
- "needsObjects": 44,
+ "ok": 1454,
+ "pending": 941,
+ "needsObjects": 40,
  "errors": 0,
  "mostWanted": [
   [
@@ -62,10 +62,6 @@
    17
   ],
   [
-   "define",
-   16
-  ],
-  [
    "map-text",
    16
   ],
@@ -94,10 +90,6 @@
    10
   ],
   [
-   "fill-template:new-generate-parallel-section",
-   9
-  ],
-  [
    "transform-stockpile",
    9
   ],
@@ -123,10 +115,6 @@
   ],
   [
    "positive-negative",
-   8
-  ],
-  [
-   "fill-template:make-controller",
    8
   ],
   [
@@ -163,6 +151,18 @@
   ],
   [
    "ramp",
+   6
+  ],
+  [
+   "remove-repetitions",
+   6
+  ],
+  [
+   "show",
+   6
+  ],
+  [
+   "spectrum->mirror",
    6
   ]
  ],

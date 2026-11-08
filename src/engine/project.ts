@@ -2,7 +2,7 @@
 // preferences they were made with, saved as JSON.
 
 import type { Environment } from './context.js';
-import { NAME_RE, republishAll, type ObjectRecord, type ObjectType } from './objects.js';
+import { NAME_RE, OBJECT_FIELDS, republishAll, type ObjectRecord, type ObjectType } from './objects.js';
 import type { Prefs } from './symbols.js';
 
 export const PROJECT_FORMAT = 'data-sections-project';
@@ -20,7 +20,7 @@ export interface ProjectFile {
   records: ObjectRecord[];
 }
 
-const TYPES: ObjectType[] = ['data-section', 'stockpile', 'shape', 'mask'];
+const TYPES: ObjectType[] = Object.keys(OBJECT_FIELDS) as ObjectType[];
 
 export class ProjectError extends Error {}
 

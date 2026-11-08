@@ -78,7 +78,7 @@ const results: Result[] = examples.map((ex) => {
   } catch (e) {
     const msg = formatError(e, ex.expr);
     if (EXPECTED_ERRORS.has(`${ex.entry}#${ex.n}`) && e instanceof AcError) return { ...ex, status: 'ok' };
-    if (e instanceof AcError && /Unknown name/.test(msg)) return { ...ex, status: 'needs-objects', detail: msg };
+    if (e instanceof AcError && /Unknown name|is not an object/.test(msg)) return { ...ex, status: 'needs-objects', detail: msg };
     if (e instanceof AcError && /phase \d/.test(msg)) return { ...ex, status: 'pending', detail: msg };
     return { ...ex, status: 'error', detail: msg };
   }

@@ -25,7 +25,23 @@ const BUILDERS: Record<string, Builder> = {
   'generate-shape': (name, a) => ({ name, type: 'shape', mode: 'generate', input: { number: text(a[0]), generator: text(a[1]) } }),
   'specify-mask': (name, a) => ({ name, type: 'mask', mode: 'specify', input: { top: unquoted(a[0] ?? sym('nil')), bottom: unquoted(a[1] ?? sym('nil')) } }),
   'generate-mask': (name, a) => ({ name, type: 'mask', mode: 'generate', input: { number: text(a[0]), top: text(a[1]), bottom: text(a[2]) } }),
+  'make-controller': (name, a) => ({ name, type: 'controller', input: { values: text(a[0]) } }),
+  'make-scheme': (name, a) => ({ name, type: 'scheme', input: { objects: names(a) } }),
+  scheme: (name, a) => ({ name, type: 'scheme', input: { objects: names(a) } }),
+  'sequential-section': (name, a) => ({ name, type: 'sequential-section', input: { sections: names(a) } }),
+  'parallel-section': (name, a) => ({ name, type: 'parallel-section', input: { sections: names(a) } }),
+  'timed-section': (name, a) => ({ name, type: 'timed-section', input: { sections: names(a) } }),
+  'generate-sequential-section': (name, a) => generated(name, 'generate-sequential', a),
+  'generate-parallel-section': (name, a) => generated(name, 'generate-parallel', a),
+  'new-generate-parallel-section': (name, a) => generated(name, 'generate-parallel', a),
 };
+
+function names(a: Value[]): string { return a.filter((v) => v.t !== 'nil').map(print).join(' '); }
+
+/** (fill-template generate-...-section name n offset sections remake1 remake2 ...) */
+function generated(name: string, type: 'generate-sequential' | 'generate-parallel', a: Value[]): ObjectRecord {
+  return { name, type, input: { number: text(a[0]), offset: text(a[1]), sections: text(a[2]), remake: names(a.slice(3)) } };
+}
 
 defineSpecial('fill-template', (form, ctx) => {
   const [, typeV, nameV, ...args] = form.items;

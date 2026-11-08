@@ -9,12 +9,20 @@ import { readAll, readOne } from './reader.js';
 import { Rng } from './rng.js';
 import { makeDataSection, type DataSectionInput } from './sections/data.js';
 import type { SectionOutput } from './sections/types.js';
-import { sequenceOf, toSource } from './source.js';
+import { sequenceOf, toSource, type Source } from './source.js';
+import { combine, inSequence, type Placed } from './sections/combine.js';
 import { type ObjV, type Value, print, typeName } from './values.js';
 import { DEFAULT_SHAPE_NAMES, DEFAULT_SHAPE_POINTS, maskObj, shapeObj, type MaskData, type ShapeData } from './shapes.js';
 import { toNum } from './source.js';
 
-export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask';
+export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
+  | 'sequential-section' | 'parallel-section' | 'timed-section'
+  | 'generate-sequential' | 'generate-parallel'
+  | 'controller' | 'scheme';
+
+/** Object types whose output is a section (notes), playable and exportable. */
+export const SECTION_TYPES: ObjectType[] = ['data-section', 'sequential-section', 'parallel-section', 'timed-section', 'generate-sequential', 'generate-parallel'];
+export const isSectionType = (t: ObjectType) => SECTION_TYPES.includes(t);
 export type StockpileMode = 'specify' | 'generate' | 'construct';
 /** draw keeps its numbers in the same fields as specify; the UI edits them on a canvas. */
 export type LineMode = 'draw' | 'specify' | 'generate';
@@ -26,7 +34,18 @@ export const OBJECT_FIELDS: Record<ObjectType, Partial<Record<ObjectMode | 'defa
   stockpile: { specify: ['values'], generate: ['number', 'generator'], construct: ['expression'] },
   shape: { draw: ['values'], specify: ['values'], generate: ['number', 'generator'] },
   mask: { draw: ['top', 'bottom'], specify: ['top', 'bottom'], generate: ['number', 'top', 'bottom'] },
+  'sequential-section': { default: ['sections'] },
+  'parallel-section': { default: ['sections'] },
+  'timed-section': { default: ['sections'] },
+  'generate-sequential': { default: ['number', 'offset', 'sections', 'remake'] },
+  'generate-parallel': { default: ['number', 'offset', 'sections', 'remake'] },
+  controller: { default: ['values'] },
+  scheme: { default: ['objects'] },
 };
+
+export interface ControllerOutput { history: Value[] }
+export interface SchemeOutput { objects: string[] }
+export type ObjectOutput = SectionOutput | { values: Value[] } | ShapeData | MaskData | ControllerOutput | SchemeOutput;
 
 export interface ObjectRecord {
   name: string;
@@ -35,7 +54,7 @@ export interface ObjectRecord {
   mode?: ObjectMode;
   /** field name -> expression text */
   input: Record<string, string>;
-  output?: SectionOutput | { values: Value[] } | ShapeData | MaskData;
+  output?: ObjectOutput;
   seed?: number;
   comment?: string;
   madeAt?: number;
@@ -74,8 +93,213 @@ function publish(rec: ObjectRecord): ObjV {
   if (rec.type === 'stockpile') {
     return { t: 'obj', name: rec.name, kind: 'stockpile', data: { values: (rec.output as { values: Value[] }).values } };
   }
+  if (rec.type === 'controller') {
+    const st = controllerState(rec);
+    return { t: 'obj', name: rec.name, kind: 'controller', data: { source: st.source, state: st } };
+  }
+  if (rec.type === 'scheme') return { t: 'obj', name: rec.name, kind: 'scheme', data: rec.output };
   const sec = rec.output as SectionOutput;
   return { t: 'obj', name: rec.name, kind: 'section', data: { section: sec } };
+}
+
+// ---------- controllers ----------
+
+/** How many values a controller keeps for its history window. */
+export const HISTORY_LIMIT = 1000;
+
+export interface ControllerState {
+  source: Source;
+  /** every value produced so far (for sync), up to a large limit */
+  all: Value[];
+  /** the recent values shown as history (shared with the record's output) */
+  history: Value[];
+}
+
+const controllerStates = new WeakMap<ObjectRecord, ControllerState>();
+let pendingState: ControllerState | undefined;
+
+function controllerState(rec: ObjectRecord): ControllerState {
+  const st = controllerStates.get(rec) ?? pendingState;
+  if (!st) throw new AcError(`controller ${rec.name} has not been made`);
+  controllerStates.set(rec, st);
+  return st;
+}
+
+/** A controller around any value source: it remembers what it produced. */
+export function newController(inner: Source, history: Value[] = []): ControllerState {
+  const st: ControllerState = { all: [], history, source: undefined as unknown as Source };
+  st.source = {
+    next: (c: Ctx) => {
+      const v = inner.next(c);
+      if (st.all.length < 100000) st.all.push(v);
+      if (st.history.length >= HISTORY_LIMIT) st.history.length = 0;   // as the original: erased and started again
+      st.history.push(v);
+      return v;
+    },
+  };
+  return st;
+}
+
+function makeController(rec: ObjectRecord, ctx: Ctx): ControllerOutput {
+  const v = tag('values', () => evaluate(readOne(fieldText(rec, 'values')), ctx));
+  const history: Value[] = [];
+  pendingState = newController(toSource(v), history);
+  return { history };
+}
+
+// ---------- combined sections ----------
+
+/** The made section an object name refers to. */
+export function sectionOf(env: Environment, name: string, field = 'sections'): SectionOutput {
+  const rec = env.records.get(name.toLowerCase());
+  const fail = (m: string) => { const e = new AcError(m); e.field = field; return e; };
+  if (!rec) throw fail(`${name} is not an object: make the section first`);
+  if (!isSectionType(rec.type)) throw fail(`${name} is a ${rec.type}, not a section`);
+  if (!rec.output) throw fail(`${name} is specified but not made yet`);
+  return rec.output as SectionOutput;
+}
+
+/** Names and numbers typed one after another, e.g. "s1 s2 3 s1". */
+function namesAndNumbers(rec: ObjectRecord, f: string): (string | number)[] {
+  return tag(f, () => readAll(fieldText(rec, f)).map((v) => {
+    if (v.t === 'sym') return v.name;
+    if (v.t === 'int' || v.t === 'float') return v.v;
+    throw new AcError(`expected section names and numbers (seconds), got ${print(v)}`);
+  }));
+}
+
+function makeSequential(rec: ObjectRecord, env: Environment): SectionOutput {
+  const items: { section: SectionOutput; gapAfter: number }[] = [];
+  for (const x of namesAndNumbers(rec, 'sections')) {
+    if (typeof x === 'number') {
+      if (!items.length) throw tag('sections', () => { throw new AcError('start with a section name; a number is the gap (seconds) after the section before it'); });
+      items[items.length - 1].gapAfter += x * 1000;
+    } else items.push({ section: sectionOf(env, x), gapAfter: 0 });
+  }
+  if (!items.length) throw tag('sections', () => { throw new AcError('name at least one section'); });
+  return inSequence(items);
+}
+
+function makeParallel(rec: ObjectRecord, env: Environment): SectionOutput {
+  const placed: Placed[] = [];
+  let offset = 0;
+  for (const x of namesAndNumbers(rec, 'sections')) {
+    // A number delays only the section after it (seconds from the start).
+    if (typeof x === 'number') offset = x * 1000;
+    else { placed.push({ section: sectionOf(env, x), at: offset }); offset = 0; }
+  }
+  if (!placed.length) throw tag('sections', () => { throw new AcError('name at least one section'); });
+  return combine(placed);
+}
+
+function makeTimed(rec: ObjectRecord, env: Environment): SectionOutput {
+  const xs = namesAndNumbers(rec, 'sections');
+  const placed: Placed[] = [];
+  for (let i = 0; i < xs.length; i += 2) {
+    const [t, name] = [xs[i], xs[i + 1]];
+    if (typeof t !== 'number' || typeof name !== 'string') {
+      throw tag('sections', () => { throw new AcError('give a start time (seconds) then a section name, e.g. 0 s1 2.5 s2'); });
+    }
+    placed.push({ section: sectionOf(env, name), at: t * 1000 });
+  }
+  if (!placed.length) throw tag('sections', () => { throw new AcError('give at least one start time and section'); });
+  return combine(placed);
+}
+
+/** Remake objects (or apply schemes) by name, in order. */
+export function remakeNames(env: Environment, names: string[], ctx: Ctx, field?: string) {
+  for (const n of names) {
+    const rec = env.records.get(n.toLowerCase());
+    if (!rec) { const e = new AcError(`${n} is not an object`); e.field = field; throw e; }
+    if (rec.type === 'scheme') applyScheme(env, rec.name, ctx.rng.u32());
+    else makeObject(env, rec, ctx.rng.u32());
+  }
+}
+
+function nameOfValue(v: Value): string {
+  if (v.t === 'sym') return v.name;
+  if (v.t === 'obj') return v.name;
+  if (v.t === 'str') return v.v;
+  throw new AcError(`expected a section name, got ${typeName(v)} ${print(v)}`);
+}
+
+function makeGenerated(rec: ObjectRecord, env: Environment, ctx: Ctx, parallel: boolean): SectionOutput {
+  const n = countField(rec, 'number', ctx);
+  const offset = tag('offset', () => toSource(evaluate(readOne(rec.input.offset?.trim() || '0'), ctx)));
+  const chooser = tag('sections', () => toSource(evaluate(readOne(fieldText(rec, 'sections')), ctx)));
+  const remake = tag('remake', () => readAll(rec.input.remake ?? '').filter((v) => v.t !== 'nil').map(nameOfValue));
+  const variants: SectionOutput[] = [];
+  const offsets: number[] = [];
+  for (let i = 0; i < n; i++) {
+    remakeNames(env, remake, ctx, 'remake');
+    const name = tag('sections', () => nameOfValue(chooser.next(ctx)));
+    const member = env.records.get(name.toLowerCase());
+    if (!member || !isSectionType(member.type)) throw tag('sections', () => { throw new AcError(`${name} is not a section`); });
+    if (member.name.toLowerCase() === rec.name.toLowerCase()) throw tag('sections', () => { throw new AcError('a generated section cannot vary itself'); });
+    variants.push(tag('sections', () => variantOutput(env, member, ctx.rng.u32()) as SectionOutput));
+    // The first variant starts at 0; the offset applies to the ones after it.
+    offsets.push(i === 0 ? 0 : tag('offset', () => toNum(offset.next(ctx), ctx, 'offset').v * 1000));
+  }
+  if (parallel) return combine(variants.map((section, i) => ({ section, at: offsets[i] })));
+  return inSequence(variants.map((section, i) => ({ section, gapAfter: offsets[i + 1] ?? 0 })));
+}
+
+// ---------- schemes ----------
+
+function makeScheme(rec: ObjectRecord): SchemeOutput {
+  return tag('objects', () => {
+    const objects = readAll(fieldText(rec, 'objects')).map(nameOfValue);
+    if (!objects.length) throw new AcError('list the objects to make, in order');
+    return { objects };
+  });
+}
+
+/** Make every object of a scheme, in its order. Returns the names made. */
+export function applyScheme(env: Environment, name: string, seed: number = Rng.freshSeed(), depth = 0): string[] {
+  const rec = env.records.get(name.toLowerCase());
+  if (!rec || rec.type !== 'scheme') throw new AcError(`${name} is not a scheme`);
+  if (depth > 20) throw new AcError('schemes include each other in a loop');
+  const objects = rec.output ? (rec.output as SchemeOutput).objects : makeScheme(rec).objects;
+  const rng = new Rng(seed);
+  const made: string[] = [];
+  for (const n of objects) {
+    const r = env.records.get(n.toLowerCase());
+    if (!r) throw new AcError(`scheme ${rec.name}: ${n} is not an object (specify it first)`);
+    if (r.type === 'scheme') made.push(...applyScheme(env, r.name, rng.u32(), depth + 1));
+    else { makeObject(env, r, rng.u32()); made.push(r.name); }
+  }
+  return made;
+}
+
+// ---------- variants ----------
+
+/** The output an object's input gives with a new seed, without storing it. */
+export function variantOutput(env: Environment, rec: ObjectRecord, seed: number = Rng.freshSeed()): ObjectOutput {
+  if (rec.type === 'controller' || rec.type === 'scheme') throw new AcError(`a ${rec.type} has no variants`);
+  return computeOutput(env, rec, new Ctx(env, seed));
+}
+
+/** The environment value of a variant, for vary and remake&vary. */
+export function variantValue(env: Environment, rec: ObjectRecord, seed?: number): ObjV {
+  const out = variantOutput(env, rec, seed);
+  const tmp: ObjectRecord = { ...rec, name: `${rec.name}-variant`, output: out };
+  return publish(tmp);
+}
+
+function computeOutput(env: Environment, rec: ObjectRecord, ctx: Ctx): ObjectOutput {
+  switch (rec.type) {
+    case 'data-section': return makeDataSection(rec.input as unknown as DataSectionInput, ctx);
+    case 'shape': return makeShape(rec, ctx);
+    case 'mask': return makeMask(rec, ctx);
+    case 'stockpile': return makeStockpile(rec, ctx);
+    case 'sequential-section': return makeSequential(rec, env);
+    case 'parallel-section': return makeParallel(rec, env);
+    case 'timed-section': return makeTimed(rec, env);
+    case 'generate-sequential': return makeGenerated(rec, env, ctx, false);
+    case 'generate-parallel': return makeGenerated(rec, env, ctx, true);
+    case 'controller': return makeController(rec, ctx);
+    case 'scheme': return makeScheme(rec);
+  }
 }
 
 function fieldText(rec: ObjectRecord, f: string): string {
@@ -196,13 +420,12 @@ export interface MakeResult { record: ObjectRecord; staled: string[] }
 export function makeObject(env: Environment, rec: ObjectRecord, seed: number = Rng.freshSeed()): MakeResult {
   checkName(rec.name, env);
   const ctx = new Ctx(env, seed);
-  const output = rec.type === 'data-section' ? makeDataSection(rec.input as unknown as DataSectionInput, ctx)
-    : rec.type === 'shape' ? makeShape(rec, ctx)
-    : rec.type === 'mask' ? makeMask(rec, ctx)
-    : makeStockpile(rec, ctx);
+  pendingState = undefined;
+  const output = computeOutput(env, rec, ctx);
   const made: ObjectRecord = { ...rec, name: rec.name, output, seed, madeAt: Date.now(), stale: false };
   env.records.set(rec.name.toLowerCase(), made);
   env.setObject(publish(made));
+  pendingState = undefined;
   // Anything that used this object now holds outdated values.
   const staled: string[] = [];
   for (const [k, other] of env.records) {
@@ -229,6 +452,24 @@ export function removeObject(env: Environment, name: string) {
 /** Rebuild the published values from saved records (after loading). */
 export function republishAll(env: Environment) {
   env.clearObjects();
-  for (const rec of env.records.values()) if (rec.output) env.setObject(publish(rec));
+  const controllers: ObjectRecord[] = [];
+  for (const rec of env.records.values()) {
+    if (!rec.output) continue;
+    if (rec.type === 'controller') controllers.push(rec); else env.setObject(publish(rec));
+  }
+  // A controller's memory is not saved: it starts again, keeping its history display.
+  // Controllers can use other controllers (sync), so retry until nothing more resolves.
+  let left = controllers;
+  for (let pass = 0; pass < 5 && left.length; pass++) {
+    const next: ObjectRecord[] = [];
+    for (const rec of left) {
+      try {
+        const v = evaluate(readOne(rec.input.values ?? ''), new Ctx(env, rec.seed));
+        pendingState = newController(toSource(v), (rec.output as ControllerOutput).history ?? []);
+        env.setObject(publish(rec));
+      } catch { next.push(rec); }
+      pendingState = undefined;
+    }
+    left = next;
+  }
 }
-

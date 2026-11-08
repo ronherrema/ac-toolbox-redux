@@ -18,6 +18,7 @@ import './lib/motion.js';
 import './lib/chaos.js';
 import './lib/filters.js';
 import './lib/spectral.js';
+import './lib/variants.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';
@@ -26,7 +27,7 @@ export { AcError, formatError } from './errors.js';
 export { allDefs, lookupFn, signature } from './define.js';
 export { print, type Value } from './values.js';
 export { Rng } from './rng.js';
-export { makeObject, specifyObject, removeObject, republishAll, referencedNames, type ObjectRecord, type ObjectType, type StockpileMode, type ObjectMode, OBJECT_FIELDS } from './objects.js';
+export { makeObject, specifyObject, removeObject, republishAll, referencedNames, applyScheme, variantOutput, isSectionType, SECTION_TYPES, type ObjectRecord, type ObjectType, type StockpileMode, type ObjectMode, type ControllerOutput, type SchemeOutput, OBJECT_FIELDS } from './objects.js';
 export { makeDataSection, DATA_SECTION_FIELDS, type DataSectionInput } from './sections/data.js';
 export { type Note, type SectionOutput, pitchesOf } from './sections/types.js';
 export { serializeProject, parseProject, loadProject, conflicts, ProjectError, PROJECT_EXTENSION, type ProjectFile } from './project.js';
