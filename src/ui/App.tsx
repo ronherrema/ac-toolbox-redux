@@ -265,7 +265,8 @@ export function App() {
     player.current = new Player(out);
     const { events } = toEvents(section.notes, { articulation: env.prefs.articulation ?? 0 });
     player.current.play(events, {
-      from: selection?.[0], to: selection?.[1], loop: loop && !!selection,
+      // Without a selection the whole section loops, from 0 to its full length.
+      from: selection?.[0], to: selection?.[1] ?? section.duration, loop,
       onEnd: () => setPlaying(false),
     });
     setPlaying(true);
@@ -530,7 +531,7 @@ export function App() {
               {playing
                 ? <button className="primary" onClick={stop} title="Esc">Stop</button>
                 : <button className="primary" onClick={play}>{selection ? 'Play selection' : 'Play'}</button>}
-              <label className="inline"><input type="checkbox" checked={loop} disabled={!selection} onChange={(e) => setLoop(e.target.checked)} /> Loop</label>
+              <label className="inline"><input type="checkbox" checked={loop} onChange={(e) => { setLoop(e.target.checked); player.current?.setLoop(e.target.checked); }} /> Loop</label>
               <p className="info">
                 {record.name}: {section.count} events, {section.notes.length} notes, {(section.duration / 1000).toFixed(2)} s, seed {record.seed}
                 {record.stale ? ' · out of date' : ''}

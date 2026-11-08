@@ -56,16 +56,28 @@ export class Player {
   /** Current position in ms within the section, or undefined when stopped. */
   position(): number | undefined {
     if (!this.playing) return undefined;
-    const p = this.timers.now() - this.startAt;
+    let p = this.timers.now() - this.startAt;
+    // The scheduler moves startAt to the next pass a little early (look-ahead):
+    // until that pass begins, the position is still in the previous one.
+    if (p < this.from && this.canLoop() && this.passes > 0) p += this.to - this.from;
     if (p < this.from) return this.from;
-    return this.loop && this.to !== Infinity ? this.from + ((p - this.from) % (this.to - this.from)) : p;
+    return this.loop && this.canLoop() ? this.from + ((p - this.from) % (this.to - this.from)) : p;
+  }
+
+  private passes = 0;
+  private canLoop() { return this.to !== Infinity && this.to > this.from; }
+
+  /** Turn looping on or off while playing; it takes effect at the end of the current pass. */
+  setLoop(loop: boolean) {
+    this.loop = loop && this.canLoop();
   }
 
   play(events: MidiEvent[], opts: PlayOptions = {}) {
     this.stop();
     this.from = opts.from ?? 0;
     this.to = opts.to ?? Infinity;
-    this.loop = !!opts.loop && this.to !== Infinity && this.to > this.from;
+    this.loop = !!opts.loop && this.canLoop();
+    this.passes = 0;
     this.onEnd = opts.onEnd;
     // Notes that start inside the window; their offs may fall after it.
     const ons = events.filter((e) => e.kind === 'on' && e.time >= this.from && e.time < this.to);
@@ -93,9 +105,11 @@ export class Player {
     for (;;) {
       if (this.idx >= this.events.length) {
         if (this.loop) {
-          // Next pass starts when this pass's window ends.
-          this.startAt += this.to - this.from;
+          // Next pass starts when this pass's window ends (or now, if looping was
+          // switched on after that moment had passed).
+          this.startAt = Math.max(this.startAt + this.to - this.from, now - this.from);
           this.idx = 0;
+          this.passes++;
           if (this.startAt + this.from > horizon) return;
           continue;
         }

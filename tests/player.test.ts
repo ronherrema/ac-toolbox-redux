@@ -72,4 +72,34 @@ describe('player', () => {
     expect(pos).toBeLessThan(1500);
     p.stop();
   });
+
+  it('loops the whole section when there is no selection, and loop can be switched while playing', () => {
+    const time = new FakeTime(), out = new FakeOut();
+    const p = new Player(out, time);
+    let ended = false;
+    p.play(toEvents(notes).events, { to: 2000, loop: true, onEnd: () => { ended = true; } });
+    time.advance(4500); // a little over two passes of 2 s
+    const ons = () => out.sent.filter((s) => s.data[0] === 0x90).map((s) => s.data[1]);
+    expect(ons().slice(0, 9)).toEqual([60, 61, 62, 63, 60, 61, 62, 63, 60]);
+    // The second pass starts exactly 2000 ms after the first.
+    const on60 = out.sent.filter((s) => s.data[0] === 0x90 && s.data[1] === 60).map((s) => s.at!);
+    expect(on60[1] - on60[0]).toBe(2000);
+    p.setLoop(false);
+    time.advance(5000);
+    expect(ended).toBe(true);
+    expect(ons().filter((k) => k === 60).length).toBe(3);
+  });
+
+  it('switching loop on after the last note was sent continues without a burst', () => {
+    const time = new FakeTime(), out = new FakeOut();
+    const p = new Player(out, time);
+    p.play(toEvents(notes).events, { to: 2000 });
+    time.advance(1950);
+    p.setLoop(true);
+    time.advance(3000);
+    const at60 = out.sent.filter((s) => s.data[0] === 0x90 && s.data[1] === 60).map((s) => s.at!);
+    expect(at60.length).toBeGreaterThanOrEqual(2);
+    expect(at60[1] - at60[0]).toBe(2000);
+    p.stop();
+  });
 });
