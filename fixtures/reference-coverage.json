@@ -1,7 +1,7 @@
 {
  "total": 2435,
- "ok": 1710,
- "pending": 675,
+ "ok": 1716,
+ "pending": 669,
  "needsObjects": 50,
  "errors": 0,
  "mostWanted": [
@@ -82,10 +82,6 @@
    8
   ],
   [
-   "add-to",
-   7
-  ],
-  [
    "get-stockpile",
    6
   ],
@@ -163,6 +159,10 @@
   ],
   [
    "make&sort",
+   4
+  ],
+  [
+   "fill-template:generate-sequential-score-object",
    4
   ]
  ],

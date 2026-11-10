@@ -1,8 +1,9 @@
 import { define } from '../define.js';
 import { AcError } from '../errors.js';
+import type { Ctx } from '../context.js';
 import { apply } from '../eval.js';
-import { closure, toSource } from '../source.js';
-import { type Value, print } from '../values.js';
+import { closure, toNum, toSource } from '../source.js';
+import { type Value, float, int, list, print } from '../values.js';
 
 define({
   name: 'on-the-fly', aliases: ['otf'], kind: 'generator', family: 'arithmetic',
@@ -38,5 +39,26 @@ define({
       if (obj) return obj;
     }
     return v;
+  },
+});
+
+/** X + Y where either may be a chord: a number is added to every note; two chords add note by note. */
+function addValues(x: Value, y: Value, c: Ctx): Value {
+  if (x.t === 'list' && y.t === 'list') {
+    if (x.items.length !== y.items.length) throw new AcError(`add-to: chords of different sizes, ${print(x)} and ${print(y)}`);
+    return list(x.items.map((v, i) => addValues(v, y.items[i], c)));
+  }
+  if (x.t === 'list') return list(x.items.map((v) => addValues(v, y, c)));
+  if (y.t === 'list') return list(y.items.map((v) => addValues(x, v, c)));
+  const a = toNum(x, c, 'add-to'), b = toNum(y, c, 'add-to');
+  return a.isInt && b.isInt ? int(a.v + b.v) : float(a.v + b.v);
+}
+
+define({
+  name: 'add-to', kind: 'generator', family: 'arithmetic', params: ['number1', 'number2'],
+  summary: 'Adds two numbers, each from a constant, list, stockpile or generator; a new pair each time. Chords are transposed.',
+  impl: (a) => {
+    const x = toSource(a.number1!), y = toSource(a.number2!);
+    return closure('add-to', (c) => addValues(x.next(c), y.next(c), c));
   },
 });
