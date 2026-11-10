@@ -55,11 +55,11 @@ function fromJS(x: unknown, ctx: Ctx): Value {
   }
   if (typeof x === 'string') return str(x);
   if (Array.isArray(x)) return list(x.map((y) => fromJS(y, ctx)));
-  if (typeof x === 'function') return closure('javascript generator', (c) => fromJS((x as () => unknown)(), c));
+  if (typeof x === 'function') return closure('javascript generator', (c) => withCtx(c, () => fromJS((x as () => unknown)(), c)));
   const it = x as { next?: () => { value: unknown; done?: boolean } };
   if (typeof it.next === 'function') {
     return closure('javascript generator', (c) => {
-      const r = it.next!();
+      const r = withCtx(c, () => it.next!());
       if (r.done) throw new AcError('the JavaScript generator has no more values');
       return fromJS(r.value, c);
     });
@@ -70,6 +70,16 @@ function fromJS(x: unknown, ctx: Ctx): Value {
 // ---------- running code ----------
 
 let current: Ctx | undefined;
+
+/** Run JavaScript with random() drawing from this make's seeded numbers. */
+function withCtx<X>(c: Ctx, f: () => X): X {
+  const prev = current;
+  current = c;
+  try { return f(); } catch (e) {
+    if (e instanceof AcError) throw e;
+    throw new AcError(`JavaScript: ${e instanceof Error ? e.message : String(e)}`);
+  } finally { current = prev; }
+}
 const rng = () => { if (!current) throw new AcError('random() can only be used while making something'); return current.rng; };
 
 function checkName(name: string) {
