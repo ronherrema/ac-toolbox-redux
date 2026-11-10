@@ -19,6 +19,8 @@ export class Environment {
   userHelp = new Map<string, UserHelp>();
   /** Comments given with (define name value "comment"). */
   comments = new Map<string, string>();
+  /** Live input for streams (sliders, MIDI controllers coming in, test values). */
+  live?: import('./sections/stream.js').LiveInput;
   /** Sample rate for freq->samples, seconds->samples and write-sf. */
   sampleRate = 44100;
   prefs: Prefs = defaultPrefs();

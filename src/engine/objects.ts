@@ -20,6 +20,7 @@ import { toNum } from './source.js';
 import { passes, filterSection, filterValues, normParam, transformSection, transformValues, type Param, type TransformFields } from './transform.js';
 import { resolveObject } from './lib/masks.js';
 import { DYNAMICS } from './symbols.js';
+import { checkStream } from './sections/stream.js';
 import { makeMidiData, makeMidiDensity, makeMidiValue, isCtrlSpec, transformCtrl, filterCtrl } from './sections/midiobjects.js';
 import { makeNoteSection, makeStructuredSection, sectionEditor, type NoteSectionInput, type StructuredInput } from './sections/structure.js';
 
@@ -30,7 +31,8 @@ export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
   | 'transform' | 'filter' | 'derived'
   | 'density-section' | 'density-curve-section' | 'code' | 'imported'
   | 'note-section' | 'structured-section'
-  | 'controller-value' | 'controller-data' | 'controller-density' | 'program-change' | 'program-data' | 'program-density';
+  | 'controller-value' | 'controller-data' | 'controller-density' | 'program-change' | 'program-data' | 'program-density'
+  | 'data-stream' | 'note-stream' | 'controller-stream' | 'program-stream' | 'parallel-stream' | 'generate-parallel-stream';
 
 /** Object types whose output is a section (notes), playable and exportable. */
 export const SECTION_TYPES: ObjectType[] = [
@@ -78,13 +80,20 @@ export const OBJECT_FIELDS: Record<ObjectType, Partial<Record<ObjectMode | 'defa
   'program-change': { default: ['program', 'channel'] },
   'program-data': { default: ['clock', 'number', 'rhythm', 'program', 'channel'] },
   'program-density': { default: ['time', 'number', 'attack', 'program', 'channel'] },
+  'data-stream': { default: ['clock', 'rhythm', 'pitch', 'velocity', 'channel'] },
+  'note-stream': { default: ['clock', 'notes'] },
+  'controller-stream': { default: ['clock', 'rhythm', 'value', 'controller', 'channel'] },
+  'program-stream': { default: ['clock', 'rhythm', 'program', 'channel'] },
+  'parallel-stream': { default: ['streams'] },
+  'generate-parallel-stream': { default: ['number', 'stream'] },
 };
 
 export interface CodeOutput { functions: string[] }
 
 export interface ControllerOutput { history: Value[] }
 export interface SchemeOutput { objects: string[] }
-export type ObjectOutput = SectionOutput | { values: Value[] } | ShapeData | MaskData | ControllerOutput | SchemeOutput | CodeOutput;
+export type ObjectOutput = SectionOutput | { values: Value[] } | ShapeData | MaskData | ControllerOutput | SchemeOutput | CodeOutput | StreamOutput;
+export interface StreamOutput { stream: string }
 
 export interface ObjectRecord {
   name: string;
@@ -141,6 +150,7 @@ function publish(rec: ObjectRecord): ObjV {
   }
   if (rec.type === 'scheme') return { t: 'obj', name: rec.name, kind: 'scheme', data: rec.output };
   if (rec.type === 'code') return { t: 'obj', name: rec.name, kind: 'code', data: rec.output };
+  if ((rec.output as StreamOutput).stream) return { t: 'obj', name: rec.name, kind: 'stream', data: rec.output };
   // Transforms, filters and derived objects are whatever kind of thing they made.
   const o = rec.output as { values?: Value[]; points?: number[]; top?: number[]; bottom?: number[] };
   if (o.values) return { t: 'obj', name: rec.name, kind: 'stockpile', data: { values: o.values } };
@@ -354,6 +364,9 @@ function computeOutput(env: Environment, rec: ObjectRecord, ctx: Ctx): ObjectOut
     case 'density-curve-section': return makeDensityCurveSection(rec.input as unknown as DensityCurveInput, ctx);
     case 'note-section': return makeNoteSection(rec.input as unknown as NoteSectionInput, ctx);
     case 'structured-section': return makeStructuredSection(rec.input as unknown as StructuredInput, ctx);
+    case 'data-stream': case 'note-stream': case 'controller-stream': case 'program-stream':
+    case 'parallel-stream': case 'generate-parallel-stream':
+      return checkStream(env, rec, ctx);
     case 'controller-value': return makeMidiValue('cc', rec.input, ctx);
     case 'controller-data': return makeMidiData('cc', rec.input, ctx);
     case 'controller-density': return makeMidiDensity('cc', rec.input, ctx);

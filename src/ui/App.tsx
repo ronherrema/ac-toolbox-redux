@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AcError, Ctx, Environment, editSection, evalAll, importMidi, formatError, makeObject, print, removeObject, Rng, specifyObject, applyScheme,
   isSectionType, isSectionRecord, lookupFn, signature, type ControllerOutput, type ObjectMode, type ObjectRecord, type ObjectType,
-  type SchemeOutput, type SectionOutput, type Value,
+  type SchemeOutput, type SectionOutput, type Value, isStreamType, streamRunner, noteName,
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
 import { allNotesOff, Player, type MidiOut } from '../io/player.js';
+import { StreamPlayer } from '../io/streamplayer.js';
+import { LivePanel } from './components/LivePanel.js';
 import { openBinaryFile } from './files.js';
 import { instrumentLabel, instrumentNames, SOUNDFONT_ID, SOUNDFONT_NAME, soundfontOut } from '../io/soundfont.js';
 import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, savedPort, savePort, type PortInfo } from '../io/webmidi.js';
@@ -178,6 +180,35 @@ const SINGLE_FIELDS: Partial<Record<ObjectType, Field[]>> = {
     { key: 'program', label: 'Program', multiline: true, hint: 'programs 1-128' },
     { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
   ],
+  'data-stream': [
+    { key: 'clock', label: 'Clock', multiline: true, hint: 'ms per rhythm unit; may change while playing: (slider-value 1 50 500), (cg (test-value 1) 50)' },
+    { key: 'rhythm', label: 'Rhythm', multiline: true, hint: 'in clock units; negative = a rest' },
+    { key: 'pitch', label: 'Pitch', multiline: true, hint: '(rv (slider-value 3 40 80) (slider-value 4 40 80)), (rv (external-value 1 40 80) (external-value 2 40 80))' },
+    { key: 'velocity', label: 'Velocity', multiline: true, hint: 'e.g. mf or (slider-value 5 50 100)' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  'note-stream': [
+    { key: 'clock', label: 'Clock', multiline: true, hint: 'ms per rhythm unit' },
+    { key: 'notes', label: 'Notes', multiline: true, hint: "notes or structures: (make-note-function (rv 1 3) (major c4) mf 1), (random-choice section1)" },
+  ],
+  'controller-stream': [
+    { key: 'clock', label: 'Clock', multiline: true, hint: 'ms per rhythm unit' },
+    { key: 'rhythm', label: 'Rhythm', multiline: true, hint: 'time between values in clock units' },
+    { key: 'value', label: 'Value', multiline: true, hint: 'controller values 0-127, e.g. (slider-value 1 0 127)' },
+    { key: 'controller', label: 'Controller', multiline: false, hint: 'controller number 0-127' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  'program-stream': [
+    { key: 'clock', label: 'Clock', multiline: true, hint: 'ms per rhythm unit' },
+    { key: 'rhythm', label: 'Rhythm', multiline: true, hint: 'time between program changes in clock units' },
+    { key: 'program', label: 'Program', multiline: true, hint: 'programs 1-128' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  'parallel-stream': [{ key: 'streams', label: 'Streams', multiline: false, hint: 'names of streams to play together, e.g. stream1 stream2 testing' }],
+  'generate-parallel-stream': [
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many copies play together (each with its own random values)' },
+    { key: 'stream', label: 'Stream', multiline: false, hint: 'the stream to copy' },
+  ],
   'structured-section': [
     { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per rhythm unit, e.g. 200' },
     { key: 'structure', label: 'Structure', multiline: true, hint: '(in-sequence (a-note 1 60 mf 1) (a-rest 3) (in-parallel (a-note 2 c3 mf 1) (a-note 1 c#3 f 2))), or wilhelmus' },
@@ -228,6 +259,12 @@ const MORE_TYPES: { type: ObjectType; label: string }[] = [
   { type: 'density-curve-section', label: 'Density curve section' },
   { type: 'note-section', label: 'Note section' },
   { type: 'structured-section', label: 'Structured section' },
+  { type: 'data-stream', label: 'Data stream' },
+  { type: 'note-stream', label: 'Note stream' },
+  { type: 'controller-stream', label: 'Controller stream' },
+  { type: 'program-stream', label: 'Program stream' },
+  { type: 'parallel-stream', label: 'Parallel stream' },
+  { type: 'generate-parallel-stream', label: 'Generate parallel stream' },
   { type: 'controller-value', label: 'MIDI controller value' },
   { type: 'controller-data', label: 'MIDI controller data' },
   { type: 'controller-density', label: 'MIDI controller density' },
@@ -254,6 +291,8 @@ const BADGE: Record<ObjectType, string> = {
   'note-section': 'notes', 'structured-section': 'structured',
   'controller-value': 'cc value', 'controller-data': 'cc data', 'controller-density': 'cc density',
   'program-change': 'program', 'program-data': 'program data', 'program-density': 'program density',
+  'data-stream': 'stream', 'note-stream': 'note stream', 'controller-stream': 'cc stream', 'program-stream': 'program stream',
+  'parallel-stream': 'par. stream', 'generate-parallel-stream': 'gen. stream',
 };
 
 /** Points of a made shape or mask, or undefined for other objects. */
@@ -385,6 +424,9 @@ export function App() {
   const outFor = (id: string): MidiOut | undefined => (id === SOUNDFONT_ID ? soundfontOut() : id ? getOutput(id) : undefined);
   const [playing, setPlaying] = useState(false);
   const player = useRef<Player>();
+  const streamPlayer = useRef<StreamPlayer>();
+  const [streamInfo, setStreamInfo] = useState('');
+  const [liveOpen, setLiveOpen] = useState(false);
 
   // Piano roll visibility, remembered per browser.
   const [rollView, setRollView] = useState<'roll' | 'events'>('roll');
@@ -423,6 +465,7 @@ export function App() {
 
   const record = selected ? env.records.get(selected) : undefined;
   const section = record && isSection(record.output) ? record.output : undefined;
+  const isStream = !!record && isStreamType(record.type) && !!record.output;
 
   useEffect(() => { saveEnv(env, selected, project); }, [version, selected, env, project]);
 
@@ -461,6 +504,12 @@ export function App() {
       'density-section': { time: '20', number: '15', attack: '(attacks (exponential-value 0.0 0.1 100))', duration: '100', pitch: '(rv 40 80)', velocity: 'mf', channel: '1' },
       'density-curve-section': { time: '20', shape: 'expo-shape', minimum: '1', maximum: '20', unit: '1', duration: '(rv 100 200)', pitch: '(walk c3 (rv -5 5) c1 c5)', velocity: '(convert line-shape (from-number) pp ff)', channel: '1' },
       code: { language: 'lisp', code: CODE_EXAMPLES.lisp },
+      'data-stream': { clock: '(slider-value 1 50 500)', rhythm: "'(1 1 2)", pitch: '(rv (slider-value 2 40 60) (slider-value 3 60 90))', velocity: '(slider-value 4 40 110)', channel: '1' },
+      'note-stream': { clock: '150', notes: '(make-note-function (rv 1 3) (major c4) (rv 50 90) 1)' },
+      'controller-stream': { clock: '50', rhythm: '1', value: '(slider-value 1 0 127)', controller: '1', channel: '1' },
+      'program-stream': { clock: '2000', rhythm: '1', program: '(rv 1 8)', channel: '1' },
+      'parallel-stream': { streams: [...env.records.values()].filter((r) => r.type.endsWith('stream')).slice(0, 2).map((r) => r.name).join(' ') || 'testing' },
+      'generate-parallel-stream': { number: '3', stream: [...env.records.values()].find((r) => r.type === 'data-stream')?.name ?? 'testing' },
       'controller-value': { value: '0', controller: '10', channel: '1' },
       'controller-data': { clock: '100', number: '100', rhythm: '1', value: '(convert sine-shape (from-number) 0 127)', controller: '7', channel: '1', reset: '' },
       'controller-density': { time: '30', number: '100', attack: '(random-value 0.0 100)', value: '(random-value 0 127)', controller: '7', channel: '1', reset: '' },
@@ -626,11 +675,12 @@ export function App() {
     perms?.query({ name: 'midi' }).then((r) => { if (r.state === 'granted') void connectMidi(); }).catch(() => {});
   }, [connectMidi]);
 
-  const stop = useCallback(() => { player.current?.stop(); setPlaying(false); }, []);
+  const stop = useCallback(() => { player.current?.stop(); streamPlayer.current?.stop(); setPlaying(false); }, []);
 
   /** Stuck notes: stop, then silence every note on every channel of the chosen output. */
   const panic = () => {
     player.current?.stop();
+    streamPlayer.current?.stop();
     setPlaying(false);
     const out = outFor(portId);
     if (!out) { setNotice('No output is chosen, so there is nothing to silence.'); return; }
@@ -639,10 +689,12 @@ export function App() {
   };
 
   const play = async () => {
+    if (isStream && record) return playStream(record.name);
     if (!section) { setNotice('Make the section first.'); return; }
     const out = outFor(portId);
     if (!out) { setNotice('Choose an output at the top right first (Connect MIDI to list MIDI ports).'); return; }
     player.current?.stop();
+    streamPlayer.current?.stop();
     if (portId === SOUNDFONT_ID) {
       const sf = soundfontOut();
       sf.audio();   // start audio inside the click or key press
@@ -663,6 +715,41 @@ export function App() {
       from: selection?.[0], to: selection?.[1] ?? section.duration, loop,
       onEnd: () => setPlaying(false),
     });
+    setPlaying(true);
+  };
+
+  /** Play a stream until Stop: steps are asked for just ahead of time. */
+  const playStream = async (name: string) => {
+    const out = outFor(portId);
+    if (!out) { setNotice('Choose an output at the top right first (Connect MIDI to list MIDI ports).'); return; }
+    player.current?.stop();
+    streamPlayer.current?.stop();
+    const ctx = new Ctx(env);
+    let runner: ReturnType<typeof streamRunner>;
+    try { runner = streamRunner(env, name, ctx); } catch (e) { setErr({ message: formatError(e), field: (e as { field?: string }).field }); return; }
+    if (portId === SOUNDFONT_ID) {
+      const sf = soundfontOut();
+      sf.audio();
+      // Any channel may play: load each channel's instrument (shared ones load once).
+      try { await sf.prepare([...Array(16)].map((_, i) => i + 1)); } catch { /* the first notes may be late */ }
+    }
+    streamPlayer.current = new StreamPlayer(out);
+    let count = 0, last = 0;
+    streamPlayer.current.start(() => runner.next(ctx), (e) => {
+      setPlaying(false);
+      setErr({ message: `${name} stopped: ${formatError(e)}`, field: (e as { field?: string }).field });
+    }, (step) => {
+      count += step.notes.length + step.ctrl.length;
+      const now = performance.now();
+      if (now - last > 200) {
+        last = now;
+        const n = step.notes[step.notes.length - 1], c = step.ctrl[step.ctrl.length - 1];
+        const what = n ? `${(Array.isArray(n.pitch) ? n.pitch : [n.pitch]).map((p) => noteName(p, env.prefs)).join(' ')} vel ${Math.round(n.vel)} ch ${n.ch}`
+          : c ? (c.type === 'cc' ? `controller ${c.number} = ${c.value} ch ${c.ch}` : `program ${c.value} ch ${c.ch}`) : 'rest';
+        setStreamInfo(`${count} events · ${(step.at / 1000).toFixed(1)} s · ${what}`);
+      }
+    });
+    setStreamInfo('starting…');
     setPlaying(true);
   };
 
@@ -774,6 +861,7 @@ export function App() {
           }}
         />
         <div className="topbar-right">
+          <button onClick={() => setLiveOpen((o) => !o)} title="Stream sliders, test values and MIDI input, read by streams">Live</button>
           <button onClick={() => openHelp()} title="Help (Alt-/; in a field, help for the name at the cursor)">Help</button>
           <label className="inline">
             Middle C
@@ -1014,6 +1102,7 @@ export function App() {
         />
       )}
       {dialog === 'editor-font' && <EditorFontDialog onClose={() => setDialog(undefined)} />}
+      {liveOpen && <LivePanel env={env} onClose={() => setLiveOpen(false)} notify={setNotice} />}
       <HelpPanel
         open={help.open}
         topic={help.topic}
@@ -1026,7 +1115,16 @@ export function App() {
 
       <section className="roll-panel" aria-label="Piano roll and playback">
         <div className="transport">
-          {section && record ? (
+          {isStream && record ? (
+            <>
+              {playing
+                ? <button className="primary" onClick={stop} title="Stop: Alt-P or Esc">Stop</button>
+                : <button className="primary" onClick={() => void play()} title="Play: Alt-P">Play stream</button>}
+              <p className="info">{record.name}: a stream plays until it is stopped{playing && streamInfo ? ` · ${streamInfo}` : ''}</p>
+              <span className="spacer" />
+              <button onClick={() => setLiveOpen((o) => !o)}>{liveOpen ? 'Hide live input' : 'Live input…'}</button>
+            </>
+          ) : section && record ? (
             <>
               {playing
                 ? <button className="primary" onClick={stop} title="Stop: Alt-P or Esc">Stop</button>

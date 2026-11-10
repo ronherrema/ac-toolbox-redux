@@ -62,6 +62,14 @@ const BUILDERS: Record<string, Builder> = {
   'note-section': (name, a) => ({ name, type: 'note-section', input: { clock: text(a[0]), number: text(a[1]), notes: text(a[2]), delay: text(a[3]) } }),
   // (fill-template structured-section name clock structure)
   'structured-section': (name, a) => ({ name, type: 'structured-section', input: { clock: text(a[0]), structure: text(a[1]) } }),
+  // Streams: (fill-template make-midi-data-stream name clock rhythm pitch velocity channel)
+  'make-midi-data-stream': (name, a) => fields(name, 'data-stream', ['clock', 'rhythm', 'pitch', 'velocity', 'channel'], a),
+  'data-stream': (name, a) => fields(name, 'data-stream', ['clock', 'rhythm', 'pitch', 'velocity', 'channel'], a),
+  'note-stream': (name, a) => fields(name, 'note-stream', ['clock', 'notes'], a),
+  'controller-stream': (name, a) => fields(name, 'controller-stream', ['clock', 'rhythm', 'value', 'controller', 'channel'], a),
+  'program-stream': (name, a) => fields(name, 'program-stream', ['clock', 'rhythm', 'program', 'channel'], a),
+  'parallel-stream': (name, a) => ({ name, type: 'parallel-stream', input: { streams: names(a) } }),
+  'generate-parallel-stream': (name, a) => fields(name, 'generate-parallel-stream', ['number', 'stream'], a),
   // MIDI objects: the fields in the order of the original's templates.
   'make-midi-controller-value-object': (name, a) => fields(name, 'controller-value', ['value', 'controller', 'channel'], a),
   'controller-value-object': (name, a) => fields(name, 'controller-value', ['value', 'controller', 'channel'], a),

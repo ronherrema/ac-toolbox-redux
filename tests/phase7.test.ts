@@ -123,3 +123,64 @@ describe('MIDI controller and program objects', () => {
     expect(sectionOf(env, 'pan').ctrl).toEqual([{ start: 0, type: 'cc', number: 10, value: 0, ch: 1 }]);
   });
 });
+
+import { newLive, streamRunner } from '../src/engine/index.js';
+import { StreamPlayer } from '../src/io/streamplayer.js';
+
+describe('streams', () => {
+  it('a data stream steps through time and reads the live input as it goes', () => {
+    const env = new Environment();
+    env.live = newLive();
+    show(env, "(fill-template make-midi-data-stream st 100 '(1 -1 2) (slider-value 1 40 80) (test-value 1) 1)");
+    expect(env.records.get('st')!.output).toEqual({ stream: 'data-stream' });
+    const ctx = new Ctx(env, 1);
+    const r = streamRunner(env, 'st', ctx);
+    const a = r.next(ctx);
+    expect([a.at, a.notes[0].pitch, a.notes[0].vel]).toEqual([0, 40, 0]);
+    env.live.sliders[1] = 1;
+    env.live.test[1] = evalAll('(random-value 90 91)', ctx);
+    const b = r.next(ctx);            // the rest
+    expect([b.at, b.notes.length]).toEqual([100, 0]);
+    const c = r.next(ctx);
+    expect([c.at, c.notes[0].pitch, c.notes[0].dur]).toEqual([200, 80, 200]);
+    expect([90, 91]).toContain(c.notes[0].vel);
+  });
+
+  it('external-value reads controller numbers or channels; parallel streams merge in time', () => {
+    const env = new Environment();
+    env.live = newLive();
+    env.live.cc[7] = 127;
+    env.live.ccByChannel[2] = 0;
+    show(env, '(fill-template data-stream a 300 1 (external-value 7 40 80) mf 1)');
+    show(env, '(fill-template controller-stream b 200 1 (ex 2 0 100) 10 2)');
+    show(env, '(fill-template parallel-stream both a b)');
+    const ctx = new Ctx(env, 1);
+    const r = streamRunner(env, 'both', ctx);
+    const steps = Array.from({ length: 5 }, () => r.next(ctx));
+    expect(steps.map((s) => s.at)).toEqual([0, 0, 200, 300, 400]);
+    expect(steps[0].notes[0]?.pitch ?? steps[1].notes[0].pitch).toBe(80);
+    env.live.ccMode = 'channels';
+    const cc = steps.find((s) => s.ctrl.length)!.ctrl[0];
+    expect([cc.number, cc.ch]).toEqual([10, 2]);
+  });
+
+  it('the testing stream and the stream player', () => {
+    const env = new Environment();
+    const ctx = new Ctx(env, 1);
+    const r = streamRunner(env, 'testing', ctx);
+    let now = 0;
+    let tick: (() => void) | undefined;
+    const sent: { data: number[]; t?: number }[] = [];
+    const sp = new StreamPlayer({ send: (data, t) => sent.push({ data, t }) }, {
+      now: () => now, setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = undefined; },
+    });
+    sp.start(() => r.next(ctx), (e) => { throw e; });
+    for (let i = 0; i < 40; i++) { now += 25; tick?.(); }
+    const ons = sent.filter((m) => m.data[0] === 0x90);
+    expect(ons.length).toBeGreaterThanOrEqual(4);
+    expect(ons.every((m) => m.data[1] === 60)).toBe(true);
+    sp.stop();
+    expect(sent.filter((m) => m.data[0] === 0xb0 && m.data[1] === 123).length).toBeGreaterThanOrEqual(1);
+    expect(sp.playing).toBe(false);
+  });
+});

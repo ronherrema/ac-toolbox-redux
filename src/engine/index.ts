@@ -26,6 +26,8 @@ import './lib/densitytools.js';
 import './lib/extras.js';
 import './sections/structure.js';
 import './sections/midiobjects.js';
+import './sections/stream.js';
+export { streamRunner, isStreamType, newLive, SLIDERS, TEST_VALUES, type LiveInput, type Step } from './sections/stream.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';

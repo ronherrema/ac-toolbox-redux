@@ -17,7 +17,7 @@ export interface Timers {
   clearInterval(id: unknown): void;
 }
 
-const browserTimers: Timers = {
+export const browserTimers: Timers = {
   now: () => performance.now(),
   setInterval: (fn, ms) => setInterval(fn, ms),
   clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
@@ -34,7 +34,7 @@ export interface PlayOptions {
 
 export const LOOKAHEAD_MS = 100;
 export const TICK_MS = 25;
-const START_DELAY_MS = 30;
+export const START_DELAY_MS = 30;
 
 export class Player {
   private timer: unknown;
