@@ -10,6 +10,7 @@ import { closure, needSequence, sequenceOf, toNum, toSource, type Num, type Sour
 import { noteName } from '../symbols.js';
 import { type FnV, type Value, NIL, T, bool, equal, float, int, list, print, sym, truthy, typeName } from '../values.js';
 import { convertObject, resolveObject } from './masks.js';
+import { filterValues } from '../transform.js';
 import { given, once, pull } from './util.js';
 
 const fn = (name: string, call: (x: Value, c: Ctx) => boolean): FnV => ({ t: 'fn', name, call: (args, c) => bool(call(args[0] ?? NIL, c)) });
@@ -191,7 +192,12 @@ logic('constraint-not', (rs) => !rs[0], 'The opposite of a constraint.');
 define({
   name: 'filter-stockpile', kind: 'tool', family: 'filters', params: ['stockpile', 'filter'],
   summary: 'The values of a list or stockpile that pass the filter.',
-  impl: (a, ctx) => list(needSequence(a.stockpile!, 'filter-stockpile').filter((v) => matches(a.filter!, v, ctx))),
+  impl: (a, ctx) => {
+    const vals = needSequence(resolveObject(a.stockpile!, ctx), 'filter-stockpile');
+    const f = a.filter!;
+    if (f.t === 'obj' && f.kind === 'section-filter') return list(filterValues(vals, f, ctx));
+    return list(vals.filter((v) => matches(f, v, ctx)));
+  },
 });
 
 // ---------- intervals ----------

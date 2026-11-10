@@ -19,6 +19,9 @@ import './lib/chaos.js';
 import './lib/filters.js';
 import './lib/spectral.js';
 import './lib/variants.js';
+import './lib/transformers.js';
+import './lib/sectionfilters.js';
+import './lib/methods.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';

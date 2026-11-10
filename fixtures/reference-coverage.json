@@ -1,18 +1,10 @@
 {
  "total": 2435,
- "ok": 1454,
- "pending": 941,
- "needsObjects": 40,
+ "ok": 1689,
+ "pending": 695,
+ "needsObjects": 51,
  "errors": 0,
  "mostWanted": [
-  [
-   "show-transformation",
-   72
-  ],
-  [
-   "fill-template:transform",
-   71
-  ],
   [
    "fill-template:csound-score-object",
    53
@@ -22,15 +14,7 @@
    41
   ],
   [
-   "show-text",
-   30
-  ],
-  [
    "fill-template:osc-score-object",
-   30
-  ],
-  [
-   "fill-template:filter",
    30
   ],
   [
@@ -48,10 +32,6 @@
   [
    "read-spectrum-file",
    20
-  ],
-  [
-   "transpose",
-   19
   ],
   [
    "help->file",
@@ -90,22 +70,6 @@
    10
   ],
   [
-   "transform-stockpile",
-   9
-  ],
-  [
-   "extract",
-   8
-  ],
-  [
-   "sieve",
-   8
-  ],
-  [
-   "show-info",
-   8
-  ],
-  [
    "plot-many",
    8
   ],
@@ -122,15 +86,7 @@
    7
   ],
   [
-   "tran",
-   7
-  ],
-  [
    "fill-template:density-section",
-   6
-  ],
-  [
-   "remove-doubles",
    6
   ],
   [
@@ -164,6 +120,50 @@
   [
    "spectrum->mirror",
    6
+  ],
+  [
+   "act-sort",
+   5
+  ],
+  [
+   "chord-multiplication",
+   5
+  ],
+  [
+   "join->chord",
+   5
+  ],
+  [
+   "clip-generator",
+   5
+  ],
+  [
+   "convert-stockpile",
+   5
+  ],
+  [
+   "split",
+   5
+  ],
+  [
+   "peaks?",
+   5
+  ],
+  [
+   "mingle",
+   5
+  ],
+  [
+   "fill-template:rule-stockpile",
+   5
+  ],
+  [
+   "spectrum->freq",
+   5
+  ],
+  [
+   "cg",
+   4
   ]
  ],
  "errorsDetail": []

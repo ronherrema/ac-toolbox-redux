@@ -34,6 +34,25 @@ const BUILDERS: Record<string, Builder> = {
   'generate-sequential-section': (name, a) => generated(name, 'generate-sequential', a),
   'generate-parallel-section': (name, a) => generated(name, 'generate-parallel', a),
   'new-generate-parallel-section': (name, a) => generated(name, 'generate-parallel', a),
+  // (fill-template transform new source :pitch (transpose 12) :tempo (stretch 2) ...)
+  transform: (name, a) => {
+    const input: Record<string, string> = { source: text(a[0]) };
+    for (let i = 1; i + 1 < a.length; i += 2) {
+      const k = a[i];
+      if (k.t !== 'kw') throw new AcError(`fill-template transform: expected a keyword such as :pitch, got ${print(k)}`);
+      const field = k.name === 'attack' ? 'attacks' : k.name;
+      if (!['pitch', 'tempo', 'attacks', 'duration', 'velocity', 'channel', 'whatever'].includes(field)) {
+        throw new AcError(`fill-template transform: ${print(k)} is not a field (use :pitch :tempo :attacks :duration :velocity :channel :whatever)`);
+      }
+      input[field] = text(a[i + 1]);
+    }
+    return { name, type: 'transform', input };
+  },
+  // (fill-template filter new source filter 'parameter leave-gaps)
+  filter: (name, a) => ({
+    name, type: 'filter',
+    input: { source: text(a[0]), filter: text(a[1]), parameter: a[2] ? unquoted(a[2]) : 'whatever', gaps: a[3] === undefined ? 't' : a[3].t === 'nil' ? 'nil' : 't' },
+  }),
 };
 
 function names(a: Value[]): string { return a.filter((v) => v.t !== 'nil').map(print).join(' '); }

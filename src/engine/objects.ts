@@ -14,15 +14,24 @@ import { combine, inSequence, type Placed } from './sections/combine.js';
 import { type ObjV, type Value, print, typeName } from './values.js';
 import { DEFAULT_SHAPE_NAMES, DEFAULT_SHAPE_POINTS, maskObj, shapeObj, type MaskData, type ShapeData } from './shapes.js';
 import { toNum } from './source.js';
+import { filterSection, filterValues, normParam, transformSection, transformValues, type Param, type TransformFields } from './transform.js';
+import { resolveObject } from './lib/masks.js';
 
 export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
   | 'sequential-section' | 'parallel-section' | 'timed-section'
   | 'generate-sequential' | 'generate-parallel'
-  | 'controller' | 'scheme';
+  | 'controller' | 'scheme'
+  | 'transform' | 'filter' | 'derived';
 
 /** Object types whose output is a section (notes), playable and exportable. */
 export const SECTION_TYPES: ObjectType[] = ['data-section', 'sequential-section', 'parallel-section', 'timed-section', 'generate-sequential', 'generate-parallel'];
 export const isSectionType = (t: ObjectType) => SECTION_TYPES.includes(t);
+
+/** Whether a record is (or, unmade, could be) a section: transforms, filters and derived objects take the type of what they make. */
+export function isSectionRecord(rec: ObjectRecord): boolean {
+  if (rec.output) return Array.isArray((rec.output as SectionOutput).notes);
+  return isSectionType(rec.type) || rec.type === 'transform' || rec.type === 'filter' || rec.type === 'derived';
+}
 export type StockpileMode = 'specify' | 'generate' | 'construct';
 /** draw keeps its numbers in the same fields as specify; the UI edits them on a canvas. */
 export type LineMode = 'draw' | 'specify' | 'generate';
@@ -41,6 +50,9 @@ export const OBJECT_FIELDS: Record<ObjectType, Partial<Record<ObjectMode | 'defa
   'generate-parallel': { default: ['number', 'offset', 'sections', 'remake'] },
   controller: { default: ['values'] },
   scheme: { default: ['objects'] },
+  transform: { default: ['source', 'pitch', 'tempo', 'attacks', 'duration', 'velocity', 'channel', 'whatever'] },
+  filter: { default: ['source', 'filter', 'parameter', 'gaps'] },
+  derived: { default: ['expression'] },
 };
 
 export interface ControllerOutput { history: Value[] }
@@ -60,6 +72,8 @@ export interface ObjectRecord {
   madeAt?: number;
   /** an object it uses was remade after it */
   stale?: boolean;
+  /** the output was changed by hand (event editing) or by clean-up-blanks */
+  edited?: boolean;
 }
 
 export const NAME_RE = /^[^\s()'";]+$/;
@@ -98,6 +112,11 @@ function publish(rec: ObjectRecord): ObjV {
     return { t: 'obj', name: rec.name, kind: 'controller', data: { source: st.source, state: st } };
   }
   if (rec.type === 'scheme') return { t: 'obj', name: rec.name, kind: 'scheme', data: rec.output };
+  // Transforms, filters and derived objects are whatever kind of thing they made.
+  const o = rec.output as { values?: Value[]; points?: number[]; top?: number[]; bottom?: number[] };
+  if (o.values) return { t: 'obj', name: rec.name, kind: 'stockpile', data: { values: o.values } };
+  if (o.points) return shapeObj(rec.name, o.points);
+  if (o.top && o.bottom) return maskObj(rec.name, o.top, o.bottom);
   const sec = rec.output as SectionOutput;
   return { t: 'obj', name: rec.name, kind: 'section', data: { section: sec } };
 }
@@ -154,8 +173,8 @@ export function sectionOf(env: Environment, name: string, field = 'sections'): S
   const rec = env.records.get(name.toLowerCase());
   const fail = (m: string) => { const e = new AcError(m); e.field = field; return e; };
   if (!rec) throw fail(`${name} is not an object: make the section first`);
-  if (!isSectionType(rec.type)) throw fail(`${name} is a ${rec.type}, not a section`);
-  if (!rec.output) throw fail(`${name} is specified but not made yet`);
+  if (!rec.output && isSectionRecord(rec)) throw fail(`${name} is specified but not made yet`);
+  if (!isSectionRecord(rec)) throw fail(`${name} is a ${rec.type}, not a section`);
   return rec.output as SectionOutput;
 }
 
@@ -234,7 +253,7 @@ function makeGenerated(rec: ObjectRecord, env: Environment, ctx: Ctx, parallel: 
     remakeNames(env, remake, ctx, 'remake');
     const name = tag('sections', () => nameOfValue(chooser.next(ctx)));
     const member = env.records.get(name.toLowerCase());
-    if (!member || !isSectionType(member.type)) throw tag('sections', () => { throw new AcError(`${name} is not a section`); });
+    if (!member || !isSectionRecord(member)) throw tag('sections', () => { throw new AcError(`${name} is not a section`); });
     if (member.name.toLowerCase() === rec.name.toLowerCase()) throw tag('sections', () => { throw new AcError('a generated section cannot vary itself'); });
     variants.push(tag('sections', () => variantOutput(env, member, ctx.rng.u32()) as SectionOutput));
     // The first variant starts at 0; the offset applies to the ones after it.
@@ -299,7 +318,62 @@ function computeOutput(env: Environment, rec: ObjectRecord, ctx: Ctx): ObjectOut
     case 'generate-parallel': return makeGenerated(rec, env, ctx, true);
     case 'controller': return makeController(rec, ctx);
     case 'scheme': return makeScheme(rec);
+    case 'transform': return makeTransform(rec, ctx);
+    case 'filter': return makeFilter(rec, ctx);
+    case 'derived': return makeDerived(rec, ctx);
   }
+}
+
+// ---------- transform, filter and derived objects ----------
+
+/** The made object a SOURCE field names (a section, stockpile or list). */
+function sourceValue(rec: ObjectRecord, ctx: Ctx): Value {
+  return tag('source', () => {
+    const v = resolveObject(evaluate(readOne(fieldText(rec, 'source')), ctx), ctx);
+    if (v.t === 'obj' && v.kind === 'section') return v;
+    if (v.t === 'obj' && v.kind === 'stockpile') return v;
+    if (sequenceOf(v)) return v;
+    throw new AcError(`the source should be a made section or stockpile, got ${typeName(v)} ${print(v)}`);
+  });
+}
+
+const TRANSFORM_FIELDS: [string, Param][] = [
+  ['pitch', 'pitch'], ['tempo', 'tempo'], ['attacks', 'attack'], ['duration', 'duration'],
+  ['velocity', 'velocity'], ['channel', 'channel'], ['whatever', 'whatever'],
+];
+
+function makeTransform(rec: ObjectRecord, ctx: Ctx): ObjectOutput {
+  const src = sourceValue(rec, ctx);
+  const fields: TransformFields = {};
+  for (const [f, p] of TRANSFORM_FIELDS) {
+    const text = rec.input[f]?.trim();
+    if (text) fields[p] = tag(f, () => evaluate(readOne(text), ctx));
+  }
+  if (!Object.keys(fields).length) throw new AcError('give a transformer in at least one field, e.g. pitch (transpose 12)');
+  if (src.t === 'obj' && src.kind === 'section') return transformSection((src.data as { section: SectionOutput }).section, fields, ctx);
+  return { values: tag('whatever', () => transformValues(sequenceOf(src) ?? [], fields, ctx)) };
+}
+
+const truthyText = (t: string | undefined) => !!t && !/^\s*(nil|false|no|0)?\s*$/i.test(t);
+
+function makeFilter(rec: ObjectRecord, ctx: Ctx): ObjectOutput {
+  const src = sourceValue(rec, ctx);
+  const filter = tag('filter', () => evaluate(readOne(fieldText(rec, 'filter')), ctx));
+  const param = tag('parameter', () => normParam(readOne(rec.input.parameter?.trim() || 'whatever')));
+  const gaps = rec.input.gaps === undefined ? true : truthyText(rec.input.gaps);
+  if (src.t === 'obj' && src.kind === 'section') return tag('filter', () => filterSection((src.data as { section: SectionOutput }).section, filter, param, gaps, ctx));
+  return { values: tag('filter', () => filterValues(sequenceOf(src) ?? [], filter, ctx)) };
+}
+
+function makeDerived(rec: ObjectRecord, ctx: Ctx): ObjectOutput {
+  const v = tag('expression', () => evaluate(readOne(fieldText(rec, 'expression')), ctx));
+  if (v.t === 'obj' && v.kind === 'section') return (v.data as { section: SectionOutput }).section;
+  if (v.t === 'obj' && v.kind === 'stockpile') return { values: (v.data as { values: Value[] }).values };
+  if (v.t === 'obj' && v.kind === 'shape') return { points: (v.data as ShapeData).points };
+  if (v.t === 'obj' && v.kind === 'mask') { const m = v.data as MaskData; return { top: m.top, bottom: m.bottom }; }
+  const seq = sequenceOf(v);
+  if (seq) return { values: seq };
+  throw tag('expression', () => { throw new AcError(`the expression should give a section, stockpile, shape, mask or list, got ${typeName(v)} ${print(v)}`); });
 }
 
 function fieldText(rec: ObjectRecord, f: string): string {
