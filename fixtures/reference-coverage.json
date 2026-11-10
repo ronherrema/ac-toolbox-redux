@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 1706,
- "pending": 681,
- "needsObjects": 48,
+ "ok": 1710,
+ "pending": 675,
+ "needsObjects": 50,
  "errors": 0,
  "mostWanted": [
   [
@@ -86,10 +86,6 @@
    7
   ],
   [
-   "derive-transition-table",
-   6
-  ],
-  [
    "get-stockpile",
    6
   ],
@@ -163,6 +159,10 @@
   ],
   [
    "combine-all",
+   4
+  ],
+  [
+   "make&sort",
    4
   ]
  ],

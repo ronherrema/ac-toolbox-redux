@@ -1,7 +1,7 @@
 # data-sections
 
 A private browser rebuild of the data-section side of an algorithmic composition
-toolbox, producing MIDI. This repository holds **phases 1 to 5**: the engine core, data
+toolbox, producing MIDI. This repository holds **all six phases**: the engine core, data
 sections, stockpiles, shapes and masks, MIDI file export, Web MIDI playback, projects, the
 interface, and most of the generator and tool library.
 See the build spec doc for the full plan.
@@ -118,6 +118,35 @@ General MIDI instruments chosen per channel under **Instruments**. Each instrume
 samples are downloaded once (from the midi-js-soundfonts collection on GitHub Pages) and
 then cached by the browser. MIDI ports appear in the same menu after **Connect MIDI**.
 
+## Density sections, your own functions, MIDI import (phase 6)
+
+Under **+ More…**:
+
+- **Density section**: time first. *Time* (seconds) is filled with *Number* notes whose start
+  points come from *Attack*, in percent of the time (0-100), e.g. `(random-value 0.0 100)`
+  or `(attacks (exponential-value 0.0 0.1 100))`; they are put in time order. *Duration* is
+  in milliseconds; Pitch, Velocity and Channel work as in a data section, and
+  `(from-number)` is the number of notes.
+- **Density curve section**: the number of notes in each *Unit* of time (seconds, default 1)
+  follows a *Shape* between *Minimum* and *Maximum*. `density-of-start-times` (`density`)
+  gives the same start times as a list.
+- **Code (your own functions)**: Lisp `defun`s, or JavaScript. Make the code object and its
+  functions work in every field, like the built-in ones; they are saved with the project
+  and defined again when it is opened. In JavaScript, lists arrive as arrays and a
+  generator as a function to call for its next value; return a number, an array (a list),
+  or a function / `function*` generator (a toolbox generator). `random()`,
+  `randomInt(lo, hi)` and `choose(array)` use the make's seed, so variants replay exactly.
+  camelCase names become hyphenated (`octaveUp` → `octave-up`); `define("name", fn)` names
+  anything. A list in a field plays its values in turn, so for a chord on every note return
+  arrays from a generator, or wrap: `(list (major-chord 48))`.
+- **Import MIDI file…**: the notes of a MIDI file become an imported section (notes that
+  start and end together on one channel become a chord; the clock is a quarter note, so
+  `(extract 'rhythm ...)` gives quarters). Use **Methods** to transform, filter, slice it.
+
+Not included: the XY section (the reference has no description of it), and the parts of
+the original left out on purpose (Csound, OSC, note structures, streams, communities,
+spectrum files, MIDI controller and program objects).
+
 ## Help
 
 **Help** (top right, or Alt-/) opens the function reference: every function and topic, with a
@@ -190,6 +219,7 @@ Toolbox functions so far: `random-value` (rv), `random-choice` (rc), `series-val
 
 ## Tests
 
+- `tests/phase6.test.ts` — density sections, Lisp and JavaScript code objects, MIDI import.
 - `tests/phase4.test.ts`, `tests/phase5.test.ts` — combinations, controllers, schemes;
   transformers (checked against the reference's printed examples), filters, methods, editing.
 - `tests/golden/` — values printed in the tutorial and reference, which must match exactly.

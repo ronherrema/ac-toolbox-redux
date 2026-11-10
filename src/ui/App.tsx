@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AcError, Ctx, Environment, editSection, evalAll, formatError, makeObject, print, removeObject, Rng, specifyObject, applyScheme,
+  AcError, Ctx, Environment, editSection, evalAll, importMidi, formatError, makeObject, print, removeObject, Rng, specifyObject, applyScheme,
   isSectionType, isSectionRecord, lookupFn, signature, type ControllerOutput, type ObjectMode, type ObjectRecord, type ObjectType,
   type SchemeOutput, type SectionOutput, type Value,
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
 import { allNotesOff, Player, type MidiOut } from '../io/player.js';
+import { openBinaryFile } from './files.js';
 import { instrumentLabel, instrumentNames, SOUNDFONT_ID, SOUNDFONT_NAME, soundfontOut } from '../io/soundfont.js';
 import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, savedPort, savePort, type PortInfo } from '../io/webmidi.js';
 import { ExprField } from './components/ExprField.js';
@@ -32,7 +33,7 @@ const DS_FIELDS: { key: string; label: string; multiline: boolean; hint: string 
   { key: 'delay', label: 'Delay', multiline: false, hint: 'seconds before the first note (optional)' },
 ];
 
-type Field = { key: string; label: string; multiline: boolean; hint: string; kind?: 'select' | 'check'; options?: string[] };
+type Field = { key: string; label: string; multiline: boolean; hint: string; kind?: 'select' | 'check' | 'readonly'; options?: string[] };
 const STOCK_FIELDS: Record<'specify' | 'generate' | 'construct', Field[]> = {
   specify: [{ key: 'values', label: 'Values', multiline: true, hint: 'values separated by spaces: c3 d3 64 (60 64 67)' }],
   generate: [
@@ -103,6 +104,59 @@ const SINGLE_FIELDS: Partial<Record<ObjectType, Field[]>> = {
     { key: 'gaps', label: 'Leave gaps', multiline: false, hint: 'keep the times of the remaining notes (otherwise later notes move earlier)', kind: 'check' },
   ],
   derived: [{ key: 'expression', label: 'Expression', multiline: true, hint: '(slice ds1 0 50), (backwards ds1), (join ds1 ds2), (transform-stockpile st (invert))' }],
+  'density-section': [
+    { key: 'time', label: 'Time', multiline: false, hint: 'seconds to fill, e.g. 20' },
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many notes' },
+    { key: 'attack', label: 'Attack', multiline: true, hint: 'start points in percent of the time (0-100): (random-value 0.0 100) or (attacks (exponential-value 0.0 0.1 100))' },
+    { key: 'duration', label: 'Duration', multiline: true, hint: 'note lengths in milliseconds, e.g. 100 or (rv 100 400)' },
+    { key: 'pitch', label: 'Pitch', multiline: true, hint: 'e.g. (random-value c3 c5)' },
+    { key: 'velocity', label: 'Velocity', multiline: true, hint: 'e.g. mf or (rv 40 80)' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  'density-curve-section': [
+    { key: 'time', label: 'Time', multiline: false, hint: 'seconds to fill, e.g. 20' },
+    { key: 'shape', label: 'Shape', multiline: false, hint: 'the density over time: a shape or mask, e.g. expo-shape' },
+    { key: 'minimum', label: 'Minimum', multiline: false, hint: 'fewest notes per unit of time' },
+    { key: 'maximum', label: 'Maximum', multiline: false, hint: 'most notes per unit of time' },
+    { key: 'unit', label: 'Unit', multiline: false, hint: 'the unit of time in seconds (default 1)' },
+    { key: 'duration', label: 'Duration', multiline: true, hint: 'note lengths in milliseconds, e.g. (rv 100 200)' },
+    { key: 'pitch', label: 'Pitch', multiline: true, hint: 'e.g. (walk c3 (rv -5 5) c1 c5)' },
+    { key: 'velocity', label: 'Velocity', multiline: true, hint: 'e.g. (convert line-shape (from-number) pp ff)' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  code: [
+    { key: 'language', label: 'Language', multiline: false, hint: '', kind: 'select', options: ['lisp', 'javascript'] },
+    { key: 'code', label: 'Code', multiline: true, hint: '' },
+  ],
+  imported: [{ key: 'file', label: 'File', multiline: false, hint: 'the MIDI file this section was imported from', kind: 'readonly' }],
+};
+
+const CODE_EXAMPLES: Record<string, string> = {
+  lisp: `; Functions defined here can be used in any field, like the built-in ones.
+(defun octave-up (x) (+ x 12))
+
+(defun bounce (lo hi)
+  ; a generator: returns a new value each time it is applied
+  (walk lo (random-choice '(-2 -1 1 2)) lo hi))
+`,
+  javascript: `// Functions defined here can be used in any field, like the built-in ones.
+// camelCase names become hyphenated: octaveUp -> (octave-up 60).
+// Lists arrive as arrays; a generator arrives as a function: call it for its next value.
+// random(), randomInt(lo, hi) and choose(array) use the make's seed.
+
+function octaveUp(x) { return x + 12; }
+
+// A JS generator becomes a toolbox generator: (zigzag 60 72)
+function* zigzag(lo, hi) {
+  let x = lo, step = 1;
+  for (;;) { yield x; if (x + step > hi || x + step < lo) step = -step; x += step; }
+}
+
+// Return an array each time for chords: (triads c3 c5)
+function triads(lo, hi) { return () => { const r = randomInt(lo, hi); return [r, r + 4, r + 7]; }; }
+
+define('coin-toss', () => (random() < 0.5 ? 60 : 72));
+`,
 };
 
 /** The object types offered under "More objects", with what each is. */
@@ -117,6 +171,9 @@ const MORE_TYPES: { type: ObjectType; label: string }[] = [
   { type: 'transform', label: 'Transform' },
   { type: 'filter', label: 'Filter' },
   { type: 'derived', label: 'From an expression' },
+  { type: 'density-section', label: 'Density section' },
+  { type: 'density-curve-section', label: 'Density curve section' },
+  { type: 'code', label: 'Code (your own functions)' },
 ];
 
 function fieldsFor(d: Draft | undefined): Field[] {
@@ -132,6 +189,7 @@ const BADGE: Record<ObjectType, string> = {
   'sequential-section': 'sequential', 'parallel-section': 'parallel', 'timed-section': 'timed',
   'generate-sequential': 'gen. seq.', 'generate-parallel': 'gen. par.', controller: 'controller', scheme: 'scheme',
   transform: 'transform', filter: 'filter', derived: 'derived',
+  'density-section': 'density', 'density-curve-section': 'density curve', code: 'code', imported: 'imported',
 };
 
 /** Points of a made shape or mask, or undefined for other objects. */
@@ -147,6 +205,7 @@ function madeSummary(r: ObjectRecord): string {
   const out = r.output;
   if (isSection(out)) return `${out.count} events, ${out.notes.length} notes, ${(out.duration / 1000).toFixed(2)} s`;
   if (r.type === 'controller') return `restarted (${(out as ControllerOutput).history.length} values given so far)`;
+  if (r.type === 'code') { const f = (out as { functions: string[] }).functions; return `${f.length} function${f.length === 1 ? '' : 's'}: ${f.join(', ')}`; }
   if (r.type === 'scheme') return `${(out as SchemeOutput).objects.length} objects; Apply scheme makes them in order`;
   const o = out as { values?: unknown[]; points?: number[]; top?: number[] };
   if (o.points) return `${o.points.length} points`;
@@ -289,6 +348,9 @@ export function App() {
       transform: { source: from, pitch: '(transpose 12)' },
       filter: { source: from, filter: '(band-pass 60 72)', parameter: 'pitch', gaps: 't' },
       derived: { expression: `(backwards ${from})` },
+      'density-section': { time: '20', number: '15', attack: '(attacks (exponential-value 0.0 0.1 100))', duration: '100', pitch: '(rv 40 80)', velocity: 'mf', channel: '1' },
+      'density-curve-section': { time: '20', shape: 'expo-shape', minimum: '1', maximum: '20', unit: '1', duration: '(rv 100 200)', pitch: '(walk c3 (rv -5 5) c1 c5)', velocity: '(convert line-shape (from-number) pp ff)', channel: '1' },
+      code: { language: 'lisp', code: CODE_EXAMPLES.lisp },
     };
     const d: Draft = single[type] ? { name, type, input: single[type]! }
       : type === 'data-section'
@@ -372,6 +434,24 @@ export function App() {
       : m === 'filter' ? `New filter of ${base}: choose a filter and parameter, then Make.`
       : m === 'slice' ? 'Set the percentages (of time, for a section) or add :by-number t for positions, then Make.'
       : 'Name the objects to join, then Make.');
+  };
+
+  /** A MIDI file becomes an imported section: transform, filter or slice it like any other. */
+  const importMidiFile = async () => {
+    const f = await openBinaryFile('.mid,.midi,.smf,audio/midi,audio/x-midi');
+    if (!f) return;
+    const base = f.name.replace(/\.(mid|midi|smf)$/i, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'imported';
+    const name = uniqueName(env, /^[a-g](#|f)?-?\d+$/.test(base) || /^\d/.test(base) ? `midi-${base}` : base);
+    try {
+      const { record: made } = importMidi(env, name, f.bytes, f.name);
+      setSelected(made.name.toLowerCase());
+      setDraft(structuredClone(made));
+      setErr(null);
+      setNotice(`Imported ${f.name} as ${made.name}: ${madeSummary(made)}. Use Methods to transform, filter or slice it.`);
+      changed();
+    } catch (e) {
+      setNotice(`Could not import ${f.name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
   };
 
   /** A new object with the same input, made with a new seed. */
@@ -612,10 +692,14 @@ export function App() {
             className="more-objects"
             value=""
             aria-label="More object types"
-            onChange={(e) => { if (e.target.value) newObject(e.target.value as ObjectType); }}
+            onChange={(e) => {
+              if (e.target.value === 'import-midi') void importMidiFile();
+              else if (e.target.value) newObject(e.target.value as ObjectType);
+            }}
           >
             <option value="">+ More…</option>
             {MORE_TYPES.map((m) => <option key={m.type} value={m.type}>{m.label}</option>)}
+            <option value="import-midi">Import MIDI file…</option>
           </select>
         </div>
         <input className="filter" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter objects" />
@@ -662,8 +746,18 @@ export function App() {
               <div className={`field ${err?.field === f.key ? 'has-error' : ''}`} key={`${draft.type}-${draft.mode}-${f.key}`}>
                 <label className="field-label">{f.label}</label>
                 <div className="field-body">
-                  {f.kind === 'select' ? (
-                    <select className="field-select" aria-label={f.label} value={draft.input[f.key] || f.options![0]} onChange={(e) => setInput(f.key, e.target.value)}>
+                  {f.kind === 'readonly' ? (
+                    <p className="mono field-readonly">{draft.input[f.key]}</p>
+                  ) : f.kind === 'select' ? (
+                    <select
+                      className="field-select" aria-label={f.label} value={draft.input[f.key] || f.options![0]}
+                      onChange={(e) => {
+                        // Switching the language of untouched example code swaps in the other example.
+                        if (draft.type === 'code' && f.key === 'language' && Object.values(CODE_EXAMPLES).includes(draft.input.code ?? '')) {
+                          setDraft({ ...draft, input: { ...draft.input, language: e.target.value, code: CODE_EXAMPLES[e.target.value] } });
+                        } else setInput(f.key, e.target.value);
+                      }}
+                    >
                       {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
                     </select>
                   ) : f.kind === 'check' ? (
@@ -672,6 +766,9 @@ export function App() {
                       <span className="muted small">{f.hint}</span>
                     </label>
                   ) : <ExprField
+                    key={draft.type === 'code' ? `code-${draft.name}-${draft.input.language}` : f.key}
+                    language={draft.type === 'code' && draft.input.language === 'javascript' ? 'javascript' : 'lisp'}
+                    tall={draft.type === 'code'}
                     value={draft.input[f.key] ?? ''}
                     onChange={(v) => setInput(f.key, v)}
                     onSubmit={(text) => make(false, { key: f.key, value: text })}
@@ -707,16 +804,16 @@ export function App() {
             {draft.comment && <p className="comment">{draft.comment}</p>}
 
             <div className="actions">
-              <button
+              {draft.type !== 'imported' && <><button
                 className="primary"
                 onClick={(e) => (e.metaKey || e.ctrlKey ? specify() : make(false))}
                 title={draft.type === 'controller' ? 'Make (or remake) the controller: it starts again from its first value. Cmd/Ctrl-Enter' : 'Cmd/Ctrl-Enter. Cmd/Ctrl-click: specify without making'}
               >
                 {draft.type === 'controller' && record?.output ? 'Restart' : 'Make'}
               </button>
-              <button onClick={specify} title="Save the input without making the object (Cmd/Ctrl-click Make)">Specify</button>
+              <button onClick={specify} title="Save the input without making the object (Cmd/Ctrl-click Make)">Specify</button></>}
               {record?.output && record.type === 'scheme' && <button onClick={runScheme}>Apply scheme</button>}
-              {record?.output && record.type !== 'scheme' && record.type !== 'controller' && (
+              {record?.output && !['scheme', 'controller', 'code', 'imported'].includes(record.type) && (
                 <button onClick={makeVariant} title="A new object with the same input and new values">Make variant</button>
               )}
               {record?.output && METHOD_TARGET(record) && (
@@ -725,11 +822,13 @@ export function App() {
                   {record.type !== 'scheme' && METHODS.filter((m) => m.on.includes(METHOD_TARGET(record)!)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                 </select>
               )}
-              <label className="inline seed">
-                Seed
-                <input value={seedText} onChange={(e) => setSeedText(e.target.value)} inputMode="numeric" aria-label="Seed" />
-              </label>
-              <button onClick={() => make(true)} disabled={!seedText}>Make with this seed</button>
+              {draft.type !== 'imported' && draft.type !== 'code' && <>
+                <label className="inline seed">
+                  Seed
+                  <input value={seedText} onChange={(e) => setSeedText(e.target.value)} inputMode="numeric" aria-label="Seed" />
+                </label>
+                <button onClick={() => make(true)} disabled={!seedText}>Make with this seed</button>
+              </>}
               {record && <button className="quiet" onClick={remove}>Remove</button>}
               {dirty && record && <span className="hint">Unmade changes</span>}
               {record?.edited && !dirty && <span className="hint">Edited by hand: Make replaces the edits</span>}
@@ -755,6 +854,11 @@ export function App() {
                     <p className="muted small">History, most recent last ({(record.output as ControllerOutput).history.length} values). Each make of an object that uses {record.name} takes the next value.</p>
                     <p className="mono">{print({ t: 'list', items: (record.output as ControllerOutput).history.slice(-200) })}</p>
                   </>
+                : record.type === 'code'
+                  ? <>
+                      <p className="muted small">Functions you can now use in any field:</p>
+                      <ul className="scheme-list">{(record.output as { functions: string[] }).functions.map((n) => <li key={n} className="mono">{n}</li>)}</ul>
+                    </>
                 : record.type === 'scheme'
                   ? <ol className="scheme-list">{(record.output as SchemeOutput).objects.map((n, i) => <li key={i} className="mono">{n}{env.records.has(n.toLowerCase()) ? '' : ' (not defined)'}</li>)}</ol>
                   : <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values ?? [] })}</p>}
@@ -805,7 +909,7 @@ export function App() {
               <button onClick={exportMidi}>Export .mid</button>
             </>
           ) : (
-            <><p className="info">{record && !isSectionRecord(record) ? `A ${BADGE[record.type]} has no piano roll; it is shown on the right.` : record && !record.output ? `${record.name} is specified but not made.` : 'Make a section to see its piano roll here.'}</p><span className="spacer" /></>
+            <><p className="info">{record && !isSectionRecord(record) ? `${record.name} is not a section, so it has no piano roll; it is shown on the right.` : record && !record.output ? `${record.name} is specified but not made.` : 'Make a section to see its piano roll here.'}</p><span className="spacer" /></>
           )}
           {portId === SOUNDFONT_ID && section && (
             <button className="quiet" onClick={() => setInstOpen((o) => !o)} aria-expanded={instOpen} title="Choose the instrument for each channel">Instruments</button>

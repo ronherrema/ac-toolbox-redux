@@ -132,3 +132,20 @@ describe('MIDI import', () => {
     expect(() => importMidi(env, 'x', new TextEncoder().encode('hello'), 'x.txt')).toThrow(/Not a MIDI file/);
   });
 });
+
+describe('transition tables from material', () => {
+  it('derive-transition-table learns from a list and from an imported section', () => {
+    const env = new Environment();
+    // In (a b c d e a b c), after b always comes c: a first-order chain never breaks that.
+    const seq = show(env, "(for-example (transition (derive-transition-table '(a b c d e a b c) 1) '(b) t) :number 30)");
+    const items = seq.slice(1, -1).split(' ');
+    items.forEach((x, i) => { if (x === 'b' && i + 1 < items.length) expect(items[i + 1]).toBe('c'); });
+    run(env, "(fill-template data-section src 100 6 1 '(60 62 64 60 62 67) '(40 80) 1)");
+    const file = writeMidi(sec(env, 'src').notes, { bpm: 120 });
+    importMidi(env, 'tune', file.bytes, 'tune.mid');
+    const p = show(env, "(for-example (transition (derive-transition-table tune 1 :key #'note-pitch) '(60) t) :number 20)");
+    const ps = p.slice(1, -1).split(' ').map(Number);
+    ps.forEach((x, i) => { if (x === 60 && i + 1 < ps.length) expect(ps[i + 1]).toBe(62); });
+    expect(show(env, "(for-example (transition (derive-transition-table tune 0 :key #'note-velocity)) :number 10)")).toMatch(/^\(((40|80) ?)+\)$/);
+  });
+});

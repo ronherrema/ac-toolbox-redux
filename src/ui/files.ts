@@ -45,3 +45,16 @@ export function openTextFile(accept = '.json,application/json'): Promise<{ name:
 }
 
 export const safeFileName = (name: string) => (name.trim() || 'untitled').replace(/[\\/:*?"<>|]+/g, '-');
+
+/** Ask for a file and read its bytes; undefined if cancelled. */
+export function openBinaryFile(accept: string): Promise<{ name: string; bytes: Uint8Array } | undefined> {
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept });
+    input.addEventListener('change', async () => {
+      const f = input.files?.[0];
+      resolve(f ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : undefined);
+    });
+    input.addEventListener('cancel', () => resolve(undefined));
+    input.click();
+  });
+}

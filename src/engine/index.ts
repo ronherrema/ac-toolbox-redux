@@ -31,7 +31,7 @@ export { AcError, formatError } from './errors.js';
 export { allDefs, lookupFn, signature } from './define.js';
 export { print, type Value } from './values.js';
 export { Rng } from './rng.js';
-export { makeObject, editSection, specifyObject, removeObject, republishAll, referencedNames, applyScheme, variantOutput, isSectionType, isSectionRecord, SECTION_TYPES, type ObjectRecord, type ObjectType, type StockpileMode, type ObjectMode, type ControllerOutput, type SchemeOutput, OBJECT_FIELDS } from './objects.js';
+export { makeObject, editSection, importMidi, specifyObject, removeObject, republishAll, referencedNames, applyScheme, variantOutput, isSectionType, isSectionRecord, SECTION_TYPES, type ObjectRecord, type ObjectType, type StockpileMode, type ObjectMode, type ControllerOutput, type SchemeOutput, OBJECT_FIELDS } from './objects.js';
 export { makeDataSection, DATA_SECTION_FIELDS, type DataSectionInput } from './sections/data.js';
 export { type Note, type SectionOutput, pitchesOf } from './sections/types.js';
 export { serializeProject, parseProject, loadProject, conflicts, ProjectError, PROJECT_EXTENSION, type ProjectFile } from './project.js';

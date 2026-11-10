@@ -4,6 +4,7 @@ import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/vi
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { StreamLanguage, bracketMatching, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
 import { commonLisp } from '@codemirror/legacy-modes/mode/commonlisp';
+import { javascript } from '@codemirror/legacy-modes/mode/javascript';
 
 interface Props {
   value: string;
@@ -17,6 +18,10 @@ interface Props {
   clearOnSubmit?: boolean;
   /** Alt-/ (Option-/): help for the name at the cursor */
   onHelp?: (word: string) => void;
+  /** syntax colouring: the toolbox's Lisp (default) or JavaScript (code objects) */
+  language?: 'lisp' | 'javascript';
+  /** a taller editor, for code */
+  tall?: boolean;
 }
 
 /** The name around the cursor, e.g. random-value in (random-value 1 10). */
@@ -58,7 +63,7 @@ const theme = EditorView.theme({
 });
 
 /** A Lisp expression editor with bracket matching. */
-export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel, clearOnSubmit = false, onHelp }: Props) {
+export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel, clearOnSubmit = false, onHelp, language = 'lisp', tall = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>();
   const cb = useRef({ onChange, onSubmit, onHelp });
@@ -86,7 +91,8 @@ export function ExprField({ value, onChange, onSubmit, placeholder, multiline = 
             ...defaultKeymap,
             ...historyKeymap,
           ]),
-          StreamLanguage.define(commonLisp),
+          StreamLanguage.define(language === 'javascript' ? javascript : commonLisp),
+          ...(tall ? [EditorView.theme({ '.cm-content': { minHeight: '260px' } })] : []),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           bracketMatching(),
           EditorView.lineWrapping,

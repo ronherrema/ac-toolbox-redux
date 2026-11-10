@@ -15,7 +15,7 @@ function patternOf(v: Value, ctx: Ctx, what: string): Value[] {
   return needSequence(resolveObject(v, ctx), what);
 }
 
-const sameValue = (x: Value, y: Value) =>
+export const sameValue = (x: Value, y: Value) =>
   equal(x, y) || ((x.t === 'int' || x.t === 'float') && (y.t === 'int' || y.t === 'float') && x.v === y.v);
 
 define({
@@ -306,9 +306,9 @@ define({
 
 // ---------- transition tables (Markov chains) ----------
 
-interface Table { order: number; rows: { key: Value[]; next: { v: Value; p: number }[] }[] }
+export interface Table { order: number; rows: { key: Value[]; next: { v: Value; p: number }[] }[] }
 
-const tableObj = (t: Table): ObjV => ({ t: 'obj', name: `order-${t.order}`, kind: 'transition-table', data: t });
+export const tableObj = (t: Table): ObjV => ({ t: 'obj', name: `order-${t.order}`, kind: 'transition-table', data: t });
 
 function weighted(pairs: Value[], ctx: Ctx, what: string): { v: Value; p: number }[] {
   if (pairs.length % 2) throw new AcError(`${what}: elements and probabilities should come in pairs`);
