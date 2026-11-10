@@ -52,7 +52,7 @@ function wordAt(v: EditorView): string {
 }
 
 const theme = EditorView.theme({
-  '&': { fontSize: '13px', background: 'var(--field-bg)', color: 'var(--text)', borderRadius: '6px', border: '1px solid var(--border)' },
+  '&': { fontSize: 'var(--editor-font-size, 13px)', background: 'var(--field-bg)', color: 'var(--text)', borderRadius: '6px', border: '1px solid var(--border)' },
   '&.cm-focused': { outline: '2px solid var(--accent)', outlineOffset: '-1px' },
   '.cm-content': { fontFamily: 'var(--mono)', padding: '6px 2px', caretColor: 'var(--text)' },
   '.cm-line': { padding: '0 6px' },

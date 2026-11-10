@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 1716,
- "pending": 669,
- "needsObjects": 50,
+ "ok": 1970,
+ "pending": 412,
+ "needsObjects": 53,
  "errors": 0,
  "mostWanted": [
   [
@@ -26,24 +26,12 @@
    22
   ],
   [
-   "open-url",
-   20
-  ],
-  [
    "read-spectrum-file",
    20
   ],
   [
-   "help->file",
-   18
-  ],
-  [
    "spectrum->chord",
    17
-  ],
-  [
-   "map-text",
-   16
   ],
   [
    "fill-template:make-midi-data-stream",
@@ -54,24 +42,8 @@
    12
   ],
   [
-   "cal",
-   11
-  ],
-  [
    "fill-template:write-sf",
    11
-  ],
-  [
-   "function-of-x",
-   11
-  ],
-  [
-   "no-more-than",
-   10
-  ],
-  [
-   "plot-many",
-   8
   ],
   [
    "a-note",
@@ -90,48 +62,8 @@
    6
   ],
   [
-   "limit",
-   6
-  ],
-  [
-   "ramp",
-   6
-  ],
-  [
-   "remove-repetitions",
-   6
-  ],
-  [
-   "show",
-   6
-  ],
-  [
    "spectrum->mirror",
    6
-  ],
-  [
-   "act-sort",
-   5
-  ],
-  [
-   "chord-multiplication",
-   5
-  ],
-  [
-   "join->chord",
-   5
-  ],
-  [
-   "clip-generator",
-   5
-  ],
-  [
-   "convert-stockpile",
-   5
-  ],
-  [
-   "split",
-   5
   ],
   [
    "peaks?",
@@ -150,20 +82,88 @@
    5
   ],
   [
-   "cg",
-   4
-  ],
-  [
-   "combine-all",
-   4
-  ],
-  [
-   "make&sort",
-   4
-  ],
-  [
    "fill-template:generate-sequential-score-object",
    4
+  ],
+  [
+   "specify-stockpile",
+   4
+  ],
+  [
+   "my-scale",
+   4
+  ],
+  [
+   "fill-template:generate-parallel-osc-score-object",
+   4
+  ],
+  [
+   "limit-spectrum",
+   4
+  ],
+  [
+   "load-sound-file",
+   4
+  ],
+  [
+   "read-tracks-file",
+   4
+  ],
+  [
+   "pitch-track",
+   4
+  ],
+  [
+   "rewrite",
+   4
+  ],
+  [
+   "at-csound-time",
+   3
+  ],
+  [
+   "at-osc-time",
+   3
+  ],
+  [
+   "fill-template:data-stream",
+   3
+  ],
+  [
+   "chaotic-notes",
+   3
+  ],
+  [
+   "fill-template:generate-parallel-score-object",
+   3
+  ],
+  [
+   "fill-template:sequential-score-object",
+   3
+  ],
+  [
+   "read-text-file",
+   3
+  ],
+  [
+   "tracks?",
+   3
+  ],
+  [
+   "fill-template:generate-sequential-osc-score-object",
+   3
+  ],
+  [
+   "spectrum->amp",
+   3
+  ],
+  [
+   "spectrum->range",
+   3
+  ],
+  [
+   "act-choose-file-dialog",
+   2
   ]
  ],
  "errorsDetail": []

@@ -4,6 +4,8 @@ import type { ObjV, Value } from './values.js';
 import type { ObjectRecord } from './objects.js';
 import { defaultShapes, shapeObj } from './shapes.js';
 
+export interface UserHelp { kind: 'generator' | 'tool' | 'transformer'; text?: string; examples?: string; brief?: string }
+
 /** Everything that lives between makes: named objects, global variables, preferences. */
 export class Environment {
   /** Object definitions and their made outputs, by lower-case name. */
@@ -13,6 +15,10 @@ export class Environment {
   globals = new Map<string, Value>();
   /** Functions defined with defun. */
   userFns = new Map<string, Value>();
+  /** Help added with add-new-generator / -tool / -transformer and the -brief tools. */
+  userHelp = new Map<string, UserHelp>();
+  /** Sample rate for freq->samples, seconds->samples and write-sf. */
+  sampleRate = 44100;
   prefs: Prefs = defaultPrefs();
 
   constructor() {

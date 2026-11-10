@@ -183,7 +183,7 @@ export function sectionText(name: string, s: SectionOutput, ctx: Ctx): string {
 }
 
 define({
-  name: 'show-text', kind: 'tool', family: 'inspection', params: ['object'],
+  name: 'show-text', aliases: ['print-score'], kind: 'tool', family: 'inspection', params: ['object'],
   summary: 'A text version of a section (start, duration, pitch, velocity, channel per note) or stockpile.',
   impl: (a, ctx) => {
     const o = resolveObject(a.object!, ctx);

@@ -4,7 +4,8 @@
 import { Environment, republishAll, type ObjectRecord } from '../engine/index.js';
 import type { Prefs } from '../engine/symbols.js';
 
-const KEY = 'data-sections.env.v1';
+export const AUTOSAVE_KEY = 'data-sections.env.v1';
+const KEY = AUTOSAVE_KEY;
 
 interface Saved { version: 1; prefs: Prefs; records: ObjectRecord[]; selected?: string; project?: { name: string; dirty: boolean } }
 

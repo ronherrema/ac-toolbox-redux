@@ -1,0 +1,198 @@
+## generate-diversity
+(generate-diversity number generator &key pitch-class (stop 1000))
+Returns a list of values produced by the GENERATOR. Values are added to the list until the desired amount of diversity (measured in the number of different values) is reached. NUMBER refers to the number of different values that should be present before generation stops (examples 1-2).
+If diversity should be measured in terms of pitch-classes, bind the keyword PITCH-CLASS to t (example 3).
+This tool could be used for instance to generate rhythmic loops that can contain a certain number of different values. It also could construct pitch sequences with a certain number of different pitch-classes present.
+The user is responsible for ensuring that the generator that is used is capable of producing the desired amount of diversity. If that is not possible after STOP number of tries, the execution will abort and an error message will appear. The default value for STOP is 1000.
+E1: (for-example (generate-diversity 5 (random-value 1 12)))
+E2: (for-example (generate-diversity 5
+(random-choice '(c3 c4 d#3 d2 d#5 b2 b3 b4 a5))))
+E3: (for-example (generate-diversity 5
+(random-choice '(c3 c4 d#3 d2 d#5 b2 b3 b4 a5))
+:pitch-class t))
+
+## generate-scale
+(generate-scale first intervals)
+Returns a closure. When applied, FIRST is returned. Then an interval produced by INTERVALS is added to FIRST. Another interval is produced and added to the previous result. Etc.
+INTERVALS would typically be a list and represent the intervals in a scale (examples 1-2).
+E1: (for-example (generate-scale 60 '(2 2 1 2 2 2 1)))
+E2: (for-example (midi->notename
+(generate-scale c3 '(2 2 1 2 2 2 1))))
+
+## generate-sum
+(generate-sum expression &optional (number 5))
+Returns a closure. When applied, the next NUMBER of values from EXPRESSION are added and the sum is returned.
+NUMBER has the default value of 5. Example 1 adds 5 outputs from the generator (random-value 1 10).
+Example 2 adds 20 outputs of the generator.
+If EXPRESSION is a list, the first NUMBER of values from the list are summed, then the next NUMBER are summed, etc. (example 3).
+EXPRESSION can change over time.
+A different way to produce a sum is discussed in the help for the tool SUM.
+E1: (for-example (generate-sum (random-value 1 10)))
+E2: (for-example (generate-sum (random-value 1 10) 20))
+E3: (for-example (generate-sum (from 1 10)))
+
+## get-intervals
+(get-intervals stockpile &key first between)
+Returns the list of intervals. By default, the intervals are from the first value to each other value in STOCKPILE. STOCKPILE may be a list or stockpile (examples 1-2).
+If the first interval (between the first value and itself) should be included, bind the keyword FIRST to t (example 3). This faciliates the derivation of pitch sets.
+Alternatively, the intervals between each value in STOCKPILE can be returned. In that case, BETWEEN should be bound to t (example 4). If both FIRST and BETWEEN are bound to t, BETWEEN takes precedence and FIRST is ignored.
+E1: (for-example (get-intervals '(60 64 67)))
+E2: (for-example (get-intervals '(c4 e4 g4)))
+E3: (for-example (get-intervals '(60 64 67) :first t))
+E4: (for-example (get-intervals '(60 64 67) :between t))
+
+## get-rhythmic-unit
+(get-rhythmic-unit section-or-community)
+Derives a clock-unit that could have been used in the section or community.
+If section S1 exists, example 1 returns the rhythmic unit.
+E1: (print-result (get-rhythmic-unit s1))
+
+## get-stockpile
+(get-stockpile object)
+Returns a list of values from OBJECT.
+STOCKPILE: returns a list of the values in the stockpile (example 1 and 1b).
+SECTION: returns a list of note objects. The notes are in order but without their start time.
+NOTE STRUCTURE: returns a list of notes, rests, and delays in the note structure (example 1).
+SHAPE: returns a list of values describing the shape (example 2).
+COMMUNITY: returns a list of objects (sections or communities) in the community.
+CONTROLLER: returns a list of values that have been produced by the controller since it was last reset.
+GET-STOCKPILE would probably be primarily used when writing your own Lisp code, e.g. your own generators.
+EXAMPLE 1b: (print-result (get-stockpile stock1))
+E1: (define stock1 (generate-stockpile 10 (rv 1 100)))
+E2: (for-example (get-stockpile wilhelmus))
+E3: (for-example (get-stockpile sine-shape))
+
+## interpolate-loops
+(interpolate-loops loop1 loop2 number-of-steps &key exponential conversion)
+Returns a list starting with LOOP1 and ending with LOOP2. Between these two loops, each value in LOOP1 will be incremented or decremented in value until LOOP2 is reached. The first value of LOOP1 will change into the first value of LOOP2, the second of value of LOOP1 will change into the second value of LOOP2. The transition will occur in a NUMBER-OF-STEPS (this is the total number of steps including the values from the two loops) (examples 1-2).
+LOOP1 and LOOP2 may be lists or stockpiles.
+The transition is linear. To have an exponential transition, bind the keyword EXPONENTIAL with t (example 3).
+The default situation is that no conversion of the resulting numbers takes place. If a conversion is desired for a linear interpolation, bind the keyword CONVERSION with a Lisp conversion function such as #'round that will round to the nearest integer or #'float that ensures that a number is a floating point number (example 4).
+E1: (for-example
+(interpolate-loops '(1 1 1 1 1) '(.5 1 1.5 2 3) 10))
+E2: (plot
+(interpolate-loops '(1 1 1 1 1) '(.5 1 1.5 2 3) 10))
+E3: (for-example
+(interpolate-loops '(1 1 1 1 1) '(.5 1 1.5 2 3) 10
+                   :exponential t))
+E4: (for-example
+(interpolate-loops '(1 1 1 1 1) '(.5 1 1.5 2 3) 10
+                   :conversion #'float))
+
+## join- MISSING
+## limit
+(limit stockpile low high &key reject)
+This tool returns a list containing part of a list or stockpile. It can return values that are between or outside LOW and HIGH. It can also just return values <= HIGH or >= LOW.
+Example 1 returns the values from the list that are between (and including) LOW and HIGH.
+Example 2 returns values from the list that are not between LOW and HIGH.
+Example 3 binds HIGH to nil so only values >= LOW are returned.
+Example 4 binds LOW to nil to only values <= HIGH are returned.
+This tool could be used in combination with the various generators that select from a stockpile, such as all of the generators ending in -CHOICE.
+Example 5 defines a stockpile with a scale.
+Example 6 prints the generated values.
+Example 7 chooses from the stockpile with RANDOM-CHOICE.
+Examples 8-9 choose from part of the stockpile.
+E1: (for-example (limit (from 40 80) 60 70))
+E2: (for-example (limit (from 40 80) 60 70 :reject t))
+E3: (for-example (limit (from 40 80) 60 nil))
+E4: (for-example (limit (from 40 80) nil 60))
+E5: (fill-template generate-stockpile scale1 30
+(walk 30 (random-value 1 3)))
+E6: (for-example scale1)
+E7: (for-example (random-choice scale1))
+E8: (for-example (random-choice (limit scale1 60 70)))
+E9: (for-example (random-choice (limit scale1 60 nil)))
+
+## make-row
+(make-row &key n)
+Returns a list of values that could be treated as a (12-tone) row. The first value is 0. The other values are randomly chosen, without repetition, to be in the range 1 to (- N 1) (example 1).
+The default value for N is 12.
+If keyword N is bound to another value, that many values will be returned in the range 0 to (- N 1). The first value in this case is still 0 (example 2).
+E1: (print-result (make-row))
+E2: (print-result (make-row :n 6))
+
+## make&sort
+(make&sort number generator &optional predicate)
+Returns a list produced by applying the GENERATOR a NUMBER of times. The list is sorted in ascending order. The primary use of this tool is for making Csound or OSC files (example 1).
+To sort the list in a different way, supply a predicate to use during the sort (example 2).
+This generator is useful if a Csound or OSC score object generates (random) values for start times but also uses a mask or shape in another parameter. To make sure that the mask or shape is presented in the right order, the start times should be sorted. With MAKE&SORT you can generate values and then sort them.
+The Csound score produced by example 3 can be rendered with test csound.orc in Support/FileExamples.
+The source code for the synthdef sine1 (used in example 4) can be found in Support/FileExamples (test osc synthdefs.rtf or test osc synthdefs.scd).
+MAKE&SORT can be abbreviated to MS (example 5).
+This tool can also be used when ascending lists of numbers are required, e.g. in the transformers INSERT-REST and REPLACE-BY-INDEX.
+E1: (for-example (make&sort 10 (random-value 1 50)))
+E2: (for-example (make&sort 10 (random-value 1 50) #'>))
+E3: (fill-template csound-score-object
+                   score1 "f1 0 8193 10 1
+f2 0 8193 20 2 1" nil nil 1 20 1
+                   (make&sort 20 (random-value 0.0 10))
+                   (random-value 1.0 2)
+                   0.1
+                   (convert expo-shape 20 200.0 400))
+E4: (fill-template osc-score-object osc-score1
+20 "sine1" nil nil nil 1
+(make&sort 20 (random-value 0.0 10))
+"dur" (random-value 1.0 2)
+"amp" 0.2 "freq"
+(convert expo-shape 20 200.0 400))
+E5: (fill-template osc-score-object osc-score1
+20 "sine1" nil nil nil 1
+(ms 20 (random-value 0.0 10))
+"dur" (random-value 1.0 2)
+"amp" 0.2 "freq"
+(convert expo-shape 20 200.0 400))
+
+## map-text
+(map-text text &key block low high replace round)
+Converts TEXT which may be a string, list, or stockpile into a list of ASCII codes corresponding to the characters in TEXT (example 1).
+Specific ASCII codes can be blocked from inclusion in the list using BLOCK which may a single value or a list of ASCII codes (examples 2-3).
+The resulting list can be mapped to values between LOW and HIGH. Both of these keywords must be specified if the list is to be mapped (example 4).
+If BLOCK, LOW and HIGH are all specified, the blocking of the ASCII occurs before the resulting list is mapped between LOW and HIGH (example 5).
+Values which are blocked can be replaced with the value bound to REPLACE (example 6).
+The value is replaced before the mapping between LOW and HIGH occurs (example 7).
+In example 7, space (character 32) is replaced with character 105 (which is i). Since this occurs before the mapping, the highest value in the resulting list is the one corresponding to t and the lowest corresponds to e.
+Values in a list are not stored in a case-sensitive manner (i.e. there is no difference between upper and lower case). Case-sensitive texts should be entered as a string (examples 8-9).
+In a list or stockpile, punctuation marks such as : or , are not allowed. To use these punctuation marks, enter the text as a string.
+A text can be read from a stockpile (examples 10-11).
+This stockpile can be used to determine pitch in a section (example 12).
+A string can be used in a stockpile for a case sensitive text (examples 13-14).
+Spaces in a text could be used to produce rests by choosing a generator which produces negative values for rhythm if the ascii code is 32 (space) or less and another generator if that is not the case (example 15).
+When a rest occurs in a section, the corresponding pitch value is discarded. That is the reason in the above example why spaces were not just removed but replaced. The value that is discarded is the one in the place of the space. The space was replaced was so that the mapping between LOW and HIGH would not be influenced by the low value of space.
+Example 16 can read in a text file (which should not include punctuation marks).
+A text file read in with READ-TEXT-FILE is not case-sensitive.
+LOW and HIGH can vary over time, i.e. they may be generators, lists, etc. in addition to constant values (example 17).
+If LOW and HIGH are specified, the resulting values can be quantized by binding a unit to ROUND. If a real number is used as the quantizing unit, LOW and/or HIGH should be a real number (example 18).
+E1: (print-result (map-text "hi there"))
+E2: (print-result (map-text "hi there" :block 32))
+E3: (print-result (map-text "hi there" :block '(32 101)))
+E4: (print-result (map-text "hi there" :low 40 :high 80))
+E5: (print-result (map-text "hi there" :block 32
+:low 40 :high 80))
+E6: (print-result (map-text "hi there" :block 32 :replace 0))
+E7: (print-result (map-text  "hi there" :block 32 :replace 105
+:low 40 :high 80))
+E8: (print-result (map-text '(Hi There)))
+E9: (print-result (map-text "Hi There"))
+E10: (fill-template specify-stockpile text1
+this is a stockpile about
+nothing in particular)
+E11: (for-example (map-text text1))
+E12: (fill-template data-section text-pitch1 100 47 1
+(map-text text1 :low 40 :high 80) mf 1)
+E13: (fill-template specify-stockpile text2
+"This is a Stockpile about Nothing in Particular" "")
+E14: (for-example (map-text text2))
+E15: (fill-template data-section text-pitch2
+100 47
+(act-if (map-text text2)
+        <= 32 (random-value -1.0 -3)
+        else (random-value 1.0 3))
+(map-text text2 :block 32 :replace 105
+          :low 40 :high 80) mf 1)
+E16: (for-example (map-text (read-text-file)))
+E17: (plot (map-text "la la la la la la la la"
+:low (line 23 40 70)
+:high 80))
+E18: (for-example
+(map-text  "hi there" :low 40 :high 50.0 :round 0.5))
+

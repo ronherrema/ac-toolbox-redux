@@ -3,10 +3,28 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const src = readFileSync(new URL('../reference/function-reference.txt', import.meta.url), 'utf8');
-const lines = src.split('\n').map((l) => l.replace(/\s+$/, ''));
+const raw = src.split('\n').map((l) => l.replace(/\s+$/, ''));
+
+// Signatures that run over several lines, e.g. "(produce-pulse produce-indispensability produce-level"
+// followed by "&key ...)", are joined into one line when they are followed by a blank line.
+const depth = (l) => [...l].reduce((d, c) => d + (c === '(' ? 1 : c === ')' ? -1 : 0), 0);
+const lines = [];
+for (let i = 0; i < raw.length; i++) {
+  const l = raw[i];
+  if ((i === 0 || raw[i - 1].trim() === '') && /^\([a-z0-9][^\s()'#"]*\s/i.test(l) && depth(l) > 0) {
+    let joined = l, k = i + 1;
+    while (k < raw.length && k <= i + 4 && raw[k].trim() !== '' && depth(joined) > 0) joined += ' ' + raw[k++].trim();
+    if (k > i + 1 && depth(joined) <= 0 && (raw[k] ?? '').trim() === '' && /^\([^()]*(\([^()]*\)[^()]*)*\)\)?$/.test(joined)) {
+      lines.push(joined.replace(/\)\)$/, ')'));
+      i = k - 1;
+      continue;
+    }
+  }
+  lines.push(l);
+}
 
 // A parameter list: words, &optional/&key/&rest, (key default) groups and "...".
-const SIG = /^\(([^\s()'#"]+)((?:\s+(?:&?[a-z][\w*\-/>.]*|\([a-z][\w\-]*\s+[^\s()]+\)|\(&key [a-z][\w\-\s]*\)|\.\.\.))*)\)$/i;
+const SIG = /^\(([^\s()'#"]+)((?:\s+(?:&?[a-z][\w*\-/>.]*|-?\d[\d.]*|\([a-z][\w\-]*\s+[^\s()]+\)|\(&key [a-z][\w\-\s]*\)|\.\.\.))*)\)?$/i;
 const TOPIC = /^[a-z#][a-z0-9 :&>/'\-]+$/;
 
 /** Read one balanced form starting at text[i] (skipping strings). Returns end index. */
@@ -23,6 +41,10 @@ function formEnd(text, i) {
   return -1;
 }
 
+// A signature with numbers for parameters, like (clock->mm 50), is only taken as one for
+// a function that has no proper signature elsewhere; otherwise it is an expression.
+const proper = new Set(lines.map((l) => SIG.exec(l)).filter((m) => m && !/\s-?\d/.test(m[2])).map((m) => m[1].toLowerCase()));
+
 const entries = [];
 let cur = null;
 const start = (name, kind) => { cur = { name, kind, signatures: [], text: [], examples: [] }; entries.push(cur); };
@@ -31,7 +53,8 @@ for (let i = 0; i < lines.length; i++) {
   const l = lines[i];
   const prevBlank = i === 0 || lines[i - 1].trim() === '';
   const nextBlank = (lines[i + 1] ?? '').trim() === '';
-  const sig = SIG.exec(l);
+  let sig = SIG.exec(l);
+  if (sig && /\s-?\d/.test(sig[2]) && proper.has(sig[1].toLowerCase())) sig = null;
   // A run of signature lines starts an entry only if a description (capitalised) follows;
   // otherwise it is a list of expressions inside the current entry's text.
   let k2 = i;
@@ -49,11 +72,12 @@ for (let i = 0; i < lines.length; i++) {
   }
   if (prevBlank && nextBlank && l.length < 60 && TOPIC.test(l) && !/^EXAMPLE/i.test(l)) { start(l.trim(), 'topic'); continue; }
   if (!cur) continue;
-  const m = /^EXAMPLE\s*(\d+):?/i.exec(l);
+  // "EXAMPLE 3: (...)" gives an example; "Example 3 shows ..." is description.
+  const m = /^EXAMPLE\s*(\d+):/i.exec(l) ?? (/^EXAMPLE\s*(\d+)\s*\(/.exec(l) && /^EXAMPLE\s*(\d+)/.exec(l));
   if (m) {
     let text = l.slice(m[0].length);
     let k = i + 1;
-    for (; k < lines.length && !/^EXAMPLE\s*\d+/i.test(lines[k]) && lines[k].trim() !== ''; k++) text += '\n' + lines[k];
+    for (; k < lines.length && !/^EXAMPLE\s*\d+/.test(lines[k]) && lines[k].trim() !== ''; k++) text += '\n' + lines[k];
     const s0 = text.search(/\S/);
     if (s0 >= 0) {
       const end = formEnd(text, s0);

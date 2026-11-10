@@ -163,8 +163,8 @@ select, input { background: var(--field-bg); border: 1px solid var(--border); bo
 /* Help */
 .help-overlay { position: fixed; inset: 49px 0 0 0; z-index: 20; background: rgba(0, 0, 0, 0.18); display: flex; justify-content: flex-end; }
 .help-panel { width: min(1040px, 100vw); height: 100%; background: var(--panel); border-left: 1px solid var(--border); display: grid; grid-template-columns: 250px 1fr; box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12); }
-.help-index { border-right: 1px solid var(--border); padding: 12px; overflow: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.help-index ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.help-index { border-right: 1px solid var(--border); padding: 12px 12px 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.help-index ul { list-style: none; margin: 4px 0 0; padding: 0 0 12px; overflow: auto; flex: 1; min-height: 0; }
 .help-item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; border: 0; background: transparent; padding: 3px 6px; border-radius: 4px; font-size: 12.5px; }
 .help-item:hover { background: var(--accent-soft); }
 .help-item.active { background: var(--accent-soft); font-weight: 600; }
@@ -213,3 +213,6 @@ kbd { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--borde
 .instruments { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 6px 16px 8px; border-bottom: 1px solid var(--border); }
 .instruments select { max-width: 200px; }
 .field-readonly { margin: 6px 0; color: var(--muted); }
+
+.order-list li { padding: 3px 8px; cursor: pointer; border-radius: 4px; }
+.order-list li.active { background: var(--accent-soft); outline: 1px solid var(--accent); }

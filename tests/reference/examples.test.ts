@@ -53,7 +53,11 @@ const EITHER = new Set(['transform-material#8']);
 
 const EXPECTED_ERRORS = new Set(['generate-range#5', 'make-chord#8', 'make-chord#9', '2-masks#5', '2-masks#8', '2-masks#10', '2-masks#11',
   // Examples written to show the "no allowed value" error of with, without and block-interval.
-  'block-interval#3', 'duplicates#2', 'with#11', 'with#12', 'without#14', 'without#18', 'without#19']);
+  'block-interval#3', 'duplicates#2', 'with#11', 'with#12', 'without#14', 'without#18', 'without#19',
+  // Examples that show a generator giving up, an error message of your own, and sc (already a shortcut here).
+  'remove-repetitions#3', 'remove-repetitions#4', 'scale-intervals#4', 'scale-intervals#5', 'basic-error-message#1', 'shortcut#1',
+  // A web page cannot run shell commands.
+  'unix#1', 'unix#2', 'unix#3']);
 
 // Examples of one entry share an environment, in order, so objects defined by
 // earlier examples (usually with fill-template) are there for later ones.

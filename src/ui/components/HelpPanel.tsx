@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { lookupFn } from '../../engine/index.js';
+import { lookupFn, type Environment } from '../../engine/index.js';
 import { isSpecial } from '../../engine/eval.js';
 import { LineCanvas } from './LineCanvas.js';
 
@@ -18,7 +18,9 @@ interface Props {
   onClose: () => void;
   onNavigate: (name: string) => void;
   /** evaluate an example; returns the text to show */
-  run: (expr: string) => { out: string; error?: boolean; plot?: number[] };
+  run: (expr: string) => { out: string; error?: boolean; plot?: number[][] };
+  /** help added for the project's own functions (add-new-generator and the like) */
+  extra?: HelpEntry[];
   /** put an example in the expression box */
   copy: (expr: string) => void;
 }
@@ -26,8 +28,20 @@ interface Props {
 let cache: Promise<HelpEntry[]> | undefined;
 export const loadHelp = () => (cache ??= import('../help/help-data.json').then((m) => (m.default ?? m) as HelpEntry[]));
 
+/** Help entries made with add-new-generator / -tool / -transformer and the -brief tools. */
+export function userHelpEntries(env: Environment): HelpEntry[] {
+  return [...env.userHelp].map(([name, h]) => {
+    const lines = (h.text ?? '').split('\n');
+    const sig = lines[0]?.startsWith('(') ? [lines.shift()!] : [];
+    const paras = lines.join('\n').replace(/@[h\/p]/g, '\n\n').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    const examples = (h.examples ?? '').split(/\n\s*\n/).map((x) => x.trim()).filter((x) => x.startsWith('(')).map((expr, i) => ({ n: i + 1, expr }));
+    return { name, kind: 'function' as const, signatures: sig, paragraphs: [...(h.brief ? [h.brief] : []), ...paras, `(Your own ${h.kind}.)`], examples };
+  });
+}
+
 /** Functions this app has (by name or alias), and the special forms. */
-const works = (name: string) => !!lookupFn(name) || isSpecial(name);
+let userNames = new Set<string>();
+const works = (name: string) => !!lookupFn(name) || isSpecial(name) || userNames.has(name);
 
 /** The entry for a name: the entry itself, the entry of the function an alias names, or a topic. */
 export function findEntry(entries: HelpEntry[], name: string): HelpEntry | undefined {
@@ -37,15 +51,19 @@ export function findEntry(entries: HelpEntry[], name: string): HelpEntry | undef
     ?? entries.find((e) => e.kind === 'topic' && e.name.includes(n));
 }
 
-export function HelpPanel({ open, topic, onClose, onNavigate, run, copy }: Props) {
-  const [entries, setEntries] = useState<HelpEntry[] | null>(null);
+export function HelpPanel({ open, topic, onClose, onNavigate, run, copy, extra = [] }: Props) {
+  const [base, setEntries] = useState<HelpEntry[] | null>(null);
+  userNames = new Set(extra.map((e) => e.name));
+  const extraKey = JSON.stringify(extra);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const entries = useMemo(() => (base ? [...base.filter((e) => !userNames.has(e.name)), ...extra].sort((a, b) => a.name.localeCompare(b.name)) : null), [base, extraKey]);
   const [query, setQuery] = useState('');
   const [onlyWorking, setOnlyWorking] = useState(false);
-  const [results, setResults] = useState<Record<string, { out: string; error?: boolean; plot?: number[] }>>({});
+  const [results, setResults] = useState<Record<string, { out: string; error?: boolean; plot?: number[][] }>>({});
   const article = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (open && !entries) loadHelp().then(setEntries); }, [open, entries]);
+  useEffect(() => { if (open && !base) loadHelp().then(setEntries); }, [open, base]);
   useEffect(() => { if (open && !topic) search.current?.focus(); }, [open, topic]);
 
   const entry = entries && topic ? findEntry(entries, topic) : undefined;
@@ -149,7 +167,7 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy }: Props
                       <button onClick={() => copy(ex.expr)}>Copy</button>
                     </div>
                     <pre className="mono">{ex.expr}</pre>
-                    {r?.plot && <div className="help-plot"><LineCanvas lines={[r.plot]} height={150} ariaLabel={`Plot of example ${ex.n}`} /></div>}
+                    {r?.plot && <div className="help-plot"><LineCanvas lines={r.plot} height={150} ariaLabel={`Plot of example ${ex.n}`} /></div>}
                     {r && <pre className={`help-result mono ${r.error ? 'error-text' : ''}`}>{r.out}</pre>}
                   </div>
                 );

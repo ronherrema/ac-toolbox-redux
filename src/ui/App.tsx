@@ -13,10 +13,12 @@ import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, s
 import { ExprField } from './components/ExprField.js';
 import { PianoRoll } from './components/PianoRoll.js';
 import { exampleEnv } from './examples.js';
-import { loadEnv, saveEnv, type ProjectState } from './storage.js';
+import { AUTOSAVE_KEY, loadEnv, saveEnv, type ProjectState } from './storage.js';
 import { ProjectBar } from './components/ProjectBar.js';
 import { LineCanvas, parseNumbers } from './components/LineCanvas.js';
-import { HelpPanel } from './components/HelpPanel.js';
+import { HelpPanel, loadHelp, userHelpEntries } from './components/HelpPanel.js';
+import { applyEditorFont, EditorFontDialog, ObjectOrderDialog, savedEditorFont } from './components/Dialogs.js';
+import { helpFile, type HelpFileOptions } from './helpfile.js';
 import { EventTable } from './components/EventTable.js';
 
 type Draft = ObjectRecord;
@@ -217,11 +219,22 @@ function uniqueName(env: Environment, base: string) {
   for (let i = 1; ; i++) if (!env.records.has(`${base}${i}`)) return `${base}${i}`;
 }
 
-/** Numbers to draw when an expression is a (plot ...): a flat list of numbers. */
-function plotValues(expr: string, v: Value): number[] | undefined {
+/** Lines to draw when an expression is a (plot ...) of numbers, or a (plot-many ...). */
+function plotValues(expr: string, v: Value): number[][] | undefined {
+  if (v.t === 'obj' && v.kind === 'plot') return (v.data as { lines: number[][] }).lines;
   if (!/^\s*\(\s*plot\b/i.test(expr) || v.t !== 'list' || v.items.length < 2) return undefined;
   const xs = v.items.map((x) => (x.t === 'int' || x.t === 'float' ? x.v : NaN));
-  return xs.every(Number.isFinite) ? xs : undefined;
+  return xs.every(Number.isFinite) ? [xs] : undefined;
+}
+
+type Effect = { effect: string; [k: string]: unknown };
+const effectOf = (v: Value): Effect | undefined => (v.t === 'obj' && v.kind === 'effect' ? (v.data as Effect) : undefined);
+
+function downloadText(text: string, name: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const isHelp = (v: Value): v is Extract<Value, { t: 'obj' }> => v.t === 'obj' && v.kind === 'help';
@@ -229,6 +242,18 @@ const isHelp = (v: Value): v is Extract<Value, { t: 'obj' }> => v.t === 'obj' &&
 /** What the REPL shows: a generator is applied 20 times, a function shows its usage. */
 function describeResult(v: Value, ctx: Ctx): string {
   if (v.t === 'str') return v.v;
+  if (v.t === 'obj' && v.kind === 'plot') {
+    const d = v.data as { lines: number[][]; title: string };
+    return `${d.title ? d.title + ': ' : ''}${d.lines.length} lines of ${d.lines.map((l) => l.length).join(', ')} values`;
+  }
+  const ef = effectOf(v);
+  if (ef) {
+    const what: Record<string, string> = {
+      download: `Saved ${ef.file}`, url: `Opened ${ef.url}`, 'clear-prefs': 'Saved settings cleared (MIDI output, instruments, layout, editor font).',
+      'editor-font': 'Editor font…', 'object-order': 'Object order…', 'help-file': 'Help saved as a file',
+    };
+    return what[ef.effect] ?? ef.effect;
+  }
   if (isHelp(v)) return `Help: ${v.name}`;
   if (v.t === 'closure') {
     const vals: Value[] = [];
@@ -306,10 +331,29 @@ export function App() {
   // Help
   const [help, setHelp] = useState<{ open: boolean; topic?: string }>({ open: false });
   const openHelp = (topic?: string) => setHelp({ open: true, topic: topic?.trim() || undefined });
+  const [dialog, setDialog] = useState<'object-order' | 'editor-font' | undefined>();
+  useEffect(() => applyEditorFont(savedEditorFont()), []);
+
+  /** Carry out what a tool asked the interface to do (save a file, open a link, ...). */
+  const runEffect = (ef: Effect) => {
+    if (ef.effect === 'download') downloadText(ef.text as string, ef.file as string, ef.mime as string);
+    else if (ef.effect === 'url') window.open(ef.url as string, '_blank', 'noopener');
+    else if (ef.effect === 'clear-prefs') {
+      try { for (const k of Object.keys(localStorage)) if (k.startsWith('data-sections.') && k !== AUTOSAVE_KEY) localStorage.removeItem(k); } catch { /* private mode */ }
+      applyEditorFont(13);
+    } else if (ef.effect === 'object-order' || ef.effect === 'editor-font') setDialog(ef.effect);
+    else if (ef.effect === 'help-file') {
+      void loadHelp().then((entries) => {
+        const f = helpFile([...entries, ...userHelpEntries(env)].sort((a, b) => a.name.localeCompare(b.name)), ef as unknown as HelpFileOptions);
+        downloadText(f.text, f.name, f.mime);
+        if (ef.open && f.mime === 'text/html') window.open(URL.createObjectURL(new Blob([f.text], { type: f.mime })), '_blank', 'noopener');
+      });
+    }
+  };
 
   // REPL
   const [replText, setReplText] = useState('');
-  const [replLog, setReplLog] = useState<{ input: string; out: string; error?: boolean; plot?: number[] }[]>([]);
+  const [replLog, setReplLog] = useState<{ input: string; out: string; error?: boolean; plot?: number[][] }[]>([]);
 
   const record = selected ? env.records.get(selected) : undefined;
   const section = record && isSection(record.output) ? record.output : undefined;
@@ -594,6 +638,8 @@ export function App() {
       const ctx = new Ctx(env);
       const v = evalAll(text, ctx);
       if (isHelp(v)) openHelp(v.name);
+      const ef = effectOf(v);
+      if (ef) runEffect(ef);
       setReplLog((l) => [...l.slice(-49), { input: text, out: describeResult(v, ctx), plot: plotValues(text, v) }]);
     } catch (e) {
       setReplLog((l) => [...l.slice(-49), { input: text, out: formatError(e, text), error: true }]);
@@ -603,12 +649,14 @@ export function App() {
   };
 
   /** Run a help example in the open project; objects it makes appear in the list. */
-  const runExample = (expr: string): { out: string; error?: boolean; plot?: number[] } => {
+  const runExample = (expr: string): { out: string; error?: boolean; plot?: number[][] } => {
     const before = env.records.size;
     try {
       const ctx = new Ctx(env);
       const v = evalAll(expr, ctx);
       if (isHelp(v)) { openHelp(v.name); return { out: `Help: ${v.name}` }; }
+      const ef = effectOf(v);
+      if (ef) runEffect(ef);
       const out = describeResult(v, ctx);
       if (env.records.size !== before || /fill-template/.test(expr)) changed(); else bump();
       return { out, plot: plotValues(expr, v) };
@@ -869,7 +917,7 @@ export function App() {
           <div className="repl-log" aria-live="polite">
             {replLog.length === 0 && <p className="empty">Evaluate any expression here, e.g. (for-example (walk 60 (rv -3 3)))</p>}
             {replLog.map((l, i) => (
-              <div key={i}><span className="mono prompt">&gt; {l.input}</span>{l.plot && <LineCanvas lines={[l.plot]} height={110} ariaLabel={`Plot of ${l.input}`} />}<div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
+              <div key={i}><span className="mono prompt">&gt; {l.input}</span>{l.plot && <LineCanvas lines={l.plot} height={110} ariaLabel={`Plot of ${l.input}`} />}<div className={`mono ${l.error ? 'error-text' : ''}`}>{l.out}</div></div>
             ))}
           </div>
           <div className="repl-input">
@@ -879,12 +927,26 @@ export function App() {
         </div>
       </aside>
 
+      {dialog === 'object-order' && (
+        <ObjectOrderDialog
+          names={[...env.records.values()].map((r) => r.name)}
+          onClose={() => setDialog(undefined)}
+          onSet={(order) => {
+            const recs = order.map((n) => env.records.get(n.toLowerCase())!);
+            env.records.clear();
+            for (const r of recs) env.records.set(r.name.toLowerCase(), r);
+            changed();
+          }}
+        />
+      )}
+      {dialog === 'editor-font' && <EditorFontDialog onClose={() => setDialog(undefined)} />}
       <HelpPanel
         open={help.open}
         topic={help.topic}
         onClose={() => setHelp({ open: false })}
         onNavigate={(name) => setHelp({ open: true, topic: name })}
         run={runExample}
+        extra={userHelpEntries(env)}
         copy={(expr) => { setReplText(expr.replace(/\s*\n\s*/g, ' ')); setHelp((h) => ({ ...h })); }}
       />
 

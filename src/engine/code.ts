@@ -142,12 +142,14 @@ function runLisp(code: string, env: Environment, ctx: Ctx): string[] {
   const names: string[] = [];
   for (const f of forms) {
     const head = f.t === 'list' && f.items[0]?.t === 'sym' ? f.items[0].name : '';
-    if (head !== 'defun' && head !== 'define' && head !== 'setf' && head !== 'setq') {
-      throw new AcError(`a code object holds definitions: (defun name (args) ...), got ${print(f).slice(0, 60)}`);
+    const helpForm = /^add-(new-)?(generator|tool|transformer)(-brief)?$/.test(head) || head === 'shortcut';
+    if (head !== 'defun' && head !== 'define' && head !== 'setf' && head !== 'setq' && !helpForm) {
+      throw new AcError(`a code object holds definitions: (defun name (args) ...), shortcuts and help (add-new-generator ...), got ${print(f).slice(0, 60)}`);
     }
     const r = evaluate(f, ctx);
     if (head === 'defun' && r.t === 'sym') names.push(r.name);
     if (head === 'define' && f.t === 'list' && f.items[1]?.t === 'sym') names.push(f.items[1].name);
+    if (head === 'shortcut' && r.t === 'sym') names.push(r.name);
   }
   return names;
 }
