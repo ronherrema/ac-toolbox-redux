@@ -84,6 +84,7 @@ export class Player {
     // Notes that start inside the window; their offs may fall after it.
     const ons = events.filter((e) => e.kind === 'on' && e.time >= this.from && e.time < this.to);
     const keep = new Set<MidiEvent>(ons);
+    for (const e of events) if ((e.kind === 'cc' || e.kind === 'pc') && e.time >= this.from && e.time < Math.max(this.to, this.from + 1)) keep.add(e);
     const offFor = new Map<string, MidiEvent[]>();
     for (const e of events) if (e.kind === 'off') {
       const id = `${e.ch}:${e.key}`;
@@ -125,7 +126,9 @@ export class Player {
       this.idx++;
       this.lastAt = Math.max(this.lastAt, at);
       const id = `${e.ch}:${e.key}`;
-      if (e.kind === 'on') {
+      if (e.kind === 'cc') this.out.send([0xb0 | (e.ch - 1), e.key, e.vel], at);
+      else if (e.kind === 'pc') this.out.send([0xc0 | (e.ch - 1), e.key], at);
+      else if (e.kind === 'on') {
         this.out.send([0x90 | (e.ch - 1), e.key, e.vel], at);
         this.sounding.set(id, Infinity);
       } else {

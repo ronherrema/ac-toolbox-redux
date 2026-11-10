@@ -62,12 +62,24 @@ const BUILDERS: Record<string, Builder> = {
   'note-section': (name, a) => ({ name, type: 'note-section', input: { clock: text(a[0]), number: text(a[1]), notes: text(a[2]), delay: text(a[3]) } }),
   // (fill-template structured-section name clock structure)
   'structured-section': (name, a) => ({ name, type: 'structured-section', input: { clock: text(a[0]), structure: text(a[1]) } }),
+  // MIDI objects: the fields in the order of the original's templates.
+  'make-midi-controller-value-object': (name, a) => fields(name, 'controller-value', ['value', 'controller', 'channel'], a),
+  'controller-value-object': (name, a) => fields(name, 'controller-value', ['value', 'controller', 'channel'], a),
+  'controller-data-object': (name, a) => fields(name, 'controller-data', ['clock', 'number', 'rhythm', 'value', 'controller', 'channel', 'reset'], a),
+  'controller-density-object': (name, a) => fields(name, 'controller-density', ['time', 'number', 'attack', 'value', 'controller', 'channel', 'reset'], a),
+  'program-change-object': (name, a) => fields(name, 'program-change', ['program', 'channel'], a),
+  'program-data-object': (name, a) => fields(name, 'program-data', ['clock', 'number', 'rhythm', 'program', 'channel'], a),
+  'program-density-object': (name, a) => fields(name, 'program-density', ['time', 'number', 'attack', 'program', 'channel'], a),
   // (fill-template filter new source filter 'parameter leave-gaps)
   filter: (name, a) => ({
     name, type: 'filter',
     input: { source: text(a[0]), filter: text(a[1]), parameter: a[2] ? unquoted(a[2]) : 'whatever', gaps: a[3] === undefined ? 't' : a[3].t === 'nil' ? 'nil' : 't' },
   }),
 };
+
+function fields(name: string, type: ObjectRecord['type'], keys: string[], a: Value[]): ObjectRecord {
+  return { name, type, input: Object.fromEntries(keys.map((k, i) => [k, text(a[i])])) };
+}
 
 function names(a: Value[]): string { return a.filter((v) => v.t !== 'nil').map(print).join(' '); }
 

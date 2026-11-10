@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 2057,
- "pending": 313,
- "needsObjects": 65,
+ "ok": 2070,
+ "pending": 296,
+ "needsObjects": 69,
  "errors": 0,
  "mostWanted": [
   [
@@ -158,39 +158,11 @@
    2
   ],
   [
-   "controller-filter",
-   2
-  ],
-  [
-   "controller-transform",
-   2
-  ],
-  [
    "csound-table-size",
    2
   ],
   [
    "fill-template:parallel-score-object",
-   2
-  ],
-  [
-   "fill-template:controller-data-object",
-   2
-  ],
-  [
-   "fill-template:controller-density-object",
-   2
-  ],
-  [
-   "program-transform",
-   2
-  ],
-  [
-   "fill-template:program-data-object",
-   2
-  ],
-  [
-   "fill-template:program-density-object",
    2
   ],
   [
@@ -215,18 +187,6 @@
   ],
   [
    "fill-template:osc-score-bunch",
-   1
-  ],
-  [
-   "fill-template:make-midi-controller-value-object",
-   1
-  ],
-  [
-   "controller-tranform",
-   1
-  ],
-  [
-   "program-filter",
    1
   ],
   [

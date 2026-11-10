@@ -25,6 +25,7 @@ import './lib/methods.js';
 import './lib/densitytools.js';
 import './lib/extras.js';
 import './sections/structure.js';
+import './sections/midiobjects.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';
@@ -35,7 +36,7 @@ export { print, type Value } from './values.js';
 export { Rng } from './rng.js';
 export { makeObject, editSection, importMidi, specifyObject, removeObject, republishAll, referencedNames, applyScheme, variantOutput, isSectionType, isSectionRecord, SECTION_TYPES, type ObjectRecord, type ObjectType, type StockpileMode, type ObjectMode, type ControllerOutput, type SchemeOutput, OBJECT_FIELDS } from './objects.js';
 export { makeDataSection, DATA_SECTION_FIELDS, type DataSectionInput } from './sections/data.js';
-export { type Note, type SectionOutput, pitchesOf } from './sections/types.js';
+export { type Ctrl, type Note, type SectionOutput, pitchesOf } from './sections/types.js';
 export { serializeProject, parseProject, loadProject, conflicts, ProjectError, PROJECT_EXTENSION, type ProjectFile } from './project.js';
 export { DEFAULT_SHAPE_NAMES, type ShapeData, type MaskData } from './shapes.js';
 export { noteName, pitchValue } from './symbols.js';

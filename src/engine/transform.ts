@@ -150,7 +150,7 @@ export function copySection(sec: SectionOutput): Sec {
 export function finishSection(s: Sec, from: SectionOutput): SectionOutput {
   const evs = [...s.evs].sort((a, b) => a.start - b.start || a.ch - b.ch);
   const end = evs.reduce((m, e) => Math.max(m, e.start + e.dur), 0);
-  return { notes: evs, duration: Math.max(s.duration, end), count: evs.length, clock: from.clock };
+  return { notes: evs, duration: Math.max(s.duration, end), count: evs.length, clock: from.clock, ...(from.ctrl ? { ctrl: from.ctrl.map((c) => ({ ...c })) } : {}) };
 }
 
 export function transformSection(sec: SectionOutput, fields: TransformFields, c: Ctx): SectionOutput {

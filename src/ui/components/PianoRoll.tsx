@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { pitchesOf, type Note } from '../../engine/index.js';
+import { pitchesOf, type Ctrl, type Note } from '../../engine/index.js';
 import { noteName, type Prefs } from '../../engine/symbols.js';
 
 interface Props {
   notes: Note[];
+  /** controller values and program changes, drawn along the bottom */
+  ctrl?: Ctrl[];
   duration: number;
   prefs: Prefs;
   /** current playback position in ms, or undefined */
@@ -20,7 +22,7 @@ function cssVar(el: Element, name: string) {
 }
 
 /** Pitch over time, coloured by channel; drag to select a range for Play. */
-export function PianoRoll({ notes, duration, prefs, position, selection, onSelect }: Props) {
+export function PianoRoll({ notes, ctrl = [], duration, prefs, position, selection, onSelect }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 600, h: 320 });
@@ -30,11 +32,13 @@ export function PianoRoll({ notes, duration, prefs, position, selection, onSelec
   const all = notes.flatMap(pitchesOf);
   const lo = all.length ? Math.floor(Math.min(...all)) - 2 : 48;
   const hi = all.length ? Math.ceil(Math.max(...all)) + 2 : 72;
-  const total = Math.max(duration, ...notes.map((n) => n.start + n.dur), 1);
+  const total = Math.max(duration, ...notes.map((n) => n.start + n.dur), ...ctrl.map((c) => c.start + 1), 1);
+  // Controller values take a lane at the bottom (the whole height when there are no notes).
+  const lane = ctrl.length ? (notes.length ? 60 : size.h - PAD.t - PAD.b) : 0;
 
   const x = (ms: number) => PAD.l + (ms / total) * (size.w - PAD.l - PAD.r);
   const msAt = (px: number) => Math.max(0, Math.min(total, ((px - PAD.l) / (size.w - PAD.l - PAD.r)) * total));
-  const rowH = (size.h - PAD.t - PAD.b) / (hi - lo + 1);
+  const rowH = (size.h - PAD.t - PAD.b - lane) / (hi - lo + 1);
   const y = (p: number) => PAD.t + (hi - p) * rowH;
 
   useEffect(() => {
@@ -45,6 +49,7 @@ export function PianoRoll({ notes, duration, prefs, position, selection, onSelec
 
   useEffect(() => {
     let raf = 0;
+    let yyPrev = 0;
     const draw = () => {
       const c = canvas.current;
       if (!c) return;
@@ -79,6 +84,31 @@ export function PianoRoll({ notes, duration, prefs, position, selection, onSelec
           g.fillRect(x(n.start), y(p) + 0.5, Math.max(1.5, x(n.start + n.dur) - x(n.start) - 1), Math.max(2, rowH - 1));
         }
       }
+      if (lane) {
+        const top = size.h - PAD.b - lane, bot = size.h - PAD.b;
+        g.strokeStyle = grid; g.beginPath(); g.moveTo(PAD.l, top); g.lineTo(size.w - PAD.r, top); g.stroke();
+        g.fillStyle = muted; g.textAlign = 'right'; g.fillText('cc', PAD.l - 6, top + 12);
+        // One stepped line per controller and channel; program changes as ticks with their number.
+        const lines = new Map<string, Ctrl[]>();
+        for (const c of ctrl) if (c.type === 'cc') { const k = `${c.ch}:${c.number}`; (lines.get(k) ?? lines.set(k, []).get(k)!).push(c); }
+        for (const cs of lines.values()) {
+          g.strokeStyle = cssVar(c, `--ch${((cs[0].ch - 1) % CHANNEL_COLOURS) + 1}`); g.lineWidth = 1.5;
+          g.beginPath();
+          cs.forEach((cc, i) => {
+            const yy = bot - 2 - (cc.value / 127) * (lane - 6);
+            if (i === 0) g.moveTo(x(cc.start), yy); else { g.lineTo(x(cc.start), yyPrev); g.lineTo(x(cc.start), yy); }
+            yyPrev = yy;
+          });
+          g.lineTo(x(total), yyPrev);
+          g.stroke();
+        }
+        g.textAlign = 'left';
+        for (const pc of ctrl) if (pc.type === 'pc') {
+          g.fillStyle = cssVar(c, `--ch${((pc.ch - 1) % CHANNEL_COLOURS) + 1}`);
+          g.fillRect(x(pc.start), top + 2, 1.5, lane - 4);
+          g.fillText(String(pc.value), x(pc.start) + 3, top + 12);
+        }
+      }
       const pos = position();
       if (pos !== undefined) {
         g.strokeStyle = cssVar(c, '--accent'); g.lineWidth = 2;
@@ -88,7 +118,7 @@ export function PianoRoll({ notes, duration, prefs, position, selection, onSelec
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [notes, size, lo, hi, total, selection, prefs, position]);
+  }, [notes, ctrl, size, lo, hi, total, selection, prefs, position, lane]);
 
   const local = (e: React.MouseEvent) => {
     const r = canvas.current!.getBoundingClientRect();
@@ -102,12 +132,17 @@ export function PianoRoll({ notes, duration, prefs, position, selection, onSelec
         ref={canvas}
         style={{ width: size.w, height: size.h }}
         role="img"
-        aria-label={`Piano roll: ${notes.length} notes over ${(total / 1000).toFixed(1)} seconds`}
+        aria-label={`Piano roll: ${notes.length} notes${ctrl.length ? ` and ${ctrl.length} controller or program messages` : ''} over ${(total / 1000).toFixed(1)} seconds`}
         onMouseDown={(e) => { drag.current = msAt(local(e).px); onSelect(undefined); }}
         onMouseMove={(e) => {
           const { px, py } = local(e);
           const t = msAt(px);
           const p = Math.round(hi - (py - PAD.t) / rowH);
+          const near = ctrl.length ? ctrl.reduce<Ctrl | undefined>((b, c) => (c.start <= t && (!b || c.start >= b.start) ? c : b), undefined) : undefined;
+          if (lane && py > size.h - PAD.b - lane && near) {
+            setHover(`${(near.start / 1000).toFixed(3)}s · ${near.type === 'cc' ? `controller ${near.number} = ${near.value}` : `program ${near.value}`} · ch ${near.ch}`);
+            return;
+          }
           const hit = notes.find((n) => n.start <= t && t <= n.start + n.dur && pitchesOf(n).some((q) => Math.round(q) === p));
           setHover(hit
             ? `${(hit.start / 1000).toFixed(3)}s · ${pitchesOf(hit).map((q) => Number.isInteger(q) ? noteName(q, prefs) : q.toFixed(2)).join(' ')} · ${Math.round(hit.dur)} ms · vel ${Math.round(hit.vel)} · ch ${hit.ch}`

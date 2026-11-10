@@ -137,6 +137,47 @@ const SINGLE_FIELDS: Partial<Record<ObjectType, Field[]>> = {
     { key: 'notes', label: 'Notes', multiline: true, hint: "a generator of notes: (make-note-function (rv 1 3) (major c4) mf 1), (random-choice wilhelmus), (transition (derive-transition-table wilhelmus 2))" },
     { key: 'delay', label: 'Delay', multiline: false, hint: 'seconds of silence before the first note (optional)' },
   ],
+  'controller-value': [
+    { key: 'value', label: 'Value', multiline: false, hint: 'controller value 0-127, e.g. 0 (pan left)' },
+    { key: 'controller', label: 'Controller', multiline: false, hint: 'controller number 0-127: 7 volume, 10 pan, 64 sustain, 1 modulation' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  'controller-data': [
+    { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per rhythm unit, e.g. 100' },
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many values, or (until-time 10)' },
+    { key: 'rhythm', label: 'Rhythm', multiline: true, hint: 'time between values in clock units; negative = a pause' },
+    { key: 'value', label: 'Value', multiline: true, hint: 'controller values 0-127, e.g. (random-value 0 127) or (convert sine-shape (from-number) 0 127)' },
+    { key: 'controller', label: 'Controller', multiline: false, hint: 'controller number 0-127 (7 volume, 10 pan, 1 modulation, 11 expression)' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+    { key: 'reset', label: 'Reset', multiline: false, hint: 'optional: a value sent at the end, e.g. 100' },
+  ],
+  'controller-density': [
+    { key: 'time', label: 'Time', multiline: false, hint: 'seconds to fill' },
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many values (a list of attacks sets this itself)' },
+    { key: 'attack', label: 'Attack', multiline: true, hint: 'times in percent of the time: (random-value 0.0 100), or a list such as \'(0 10 20 ... 100)' },
+    { key: 'value', label: 'Value', multiline: true, hint: 'controller values 0-127' },
+    { key: 'controller', label: 'Controller', multiline: false, hint: 'controller number 0-127' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+    { key: 'reset', label: 'Reset', multiline: false, hint: 'optional: a value sent at the end' },
+  ],
+  'program-change': [
+    { key: 'program', label: 'Program', multiline: false, hint: 'program 1-128 (General MIDI numbering)' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  'program-data': [
+    { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per rhythm unit' },
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many program changes, or (until-time 10)' },
+    { key: 'rhythm', label: 'Rhythm', multiline: true, hint: 'time between changes in clock units, e.g. (extract \'rhythm section1)' },
+    { key: 'program', label: 'Program', multiline: true, hint: 'programs 1-128, e.g. (random-value 1 32)' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
+  'program-density': [
+    { key: 'time', label: 'Time', multiline: false, hint: 'seconds to fill' },
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many program changes' },
+    { key: 'attack', label: 'Attack', multiline: true, hint: 'times in percent of the time, e.g. (extract \'attack dense-section1)' },
+    { key: 'program', label: 'Program', multiline: true, hint: 'programs 1-128' },
+    { key: 'channel', label: 'Channel', multiline: false, hint: '1-16' },
+  ],
   'structured-section': [
     { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per rhythm unit, e.g. 200' },
     { key: 'structure', label: 'Structure', multiline: true, hint: '(in-sequence (a-note 1 60 mf 1) (a-rest 3) (in-parallel (a-note 2 c3 mf 1) (a-note 1 c#3 f 2))), or wilhelmus' },
@@ -187,6 +228,12 @@ const MORE_TYPES: { type: ObjectType; label: string }[] = [
   { type: 'density-curve-section', label: 'Density curve section' },
   { type: 'note-section', label: 'Note section' },
   { type: 'structured-section', label: 'Structured section' },
+  { type: 'controller-value', label: 'MIDI controller value' },
+  { type: 'controller-data', label: 'MIDI controller data' },
+  { type: 'controller-density', label: 'MIDI controller density' },
+  { type: 'program-change', label: 'MIDI program change' },
+  { type: 'program-data', label: 'MIDI program data' },
+  { type: 'program-density', label: 'MIDI program density' },
   { type: 'code', label: 'Code (your own functions)' },
 ];
 
@@ -205,6 +252,8 @@ const BADGE: Record<ObjectType, string> = {
   transform: 'transform', filter: 'filter', derived: 'derived',
   'density-section': 'density', 'density-curve-section': 'density curve', code: 'code', imported: 'imported',
   'note-section': 'notes', 'structured-section': 'structured',
+  'controller-value': 'cc value', 'controller-data': 'cc data', 'controller-density': 'cc density',
+  'program-change': 'program', 'program-data': 'program data', 'program-density': 'program density',
 };
 
 /** Points of a made shape or mask, or undefined for other objects. */
@@ -218,7 +267,11 @@ function linesOf(r: ObjectRecord | undefined): number[][] | undefined {
 
 function madeSummary(r: ObjectRecord): string {
   const out = r.output;
-  if (isSection(out)) return `${out.count} events, ${out.notes.length} notes, ${(out.duration / 1000).toFixed(2)} s`;
+  if (isSection(out)) {
+    const cc = out.ctrl?.filter((c) => c.type === 'cc').length ?? 0, pc = out.ctrl?.filter((c) => c.type === 'pc').length ?? 0;
+    const extra = [cc ? `${cc} controller value${cc === 1 ? '' : 's'}` : '', pc ? `${pc} program change${pc === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
+    return `${out.count} events, ${out.notes.length} notes${extra ? ', ' + extra : ''}, ${(out.duration / 1000).toFixed(2)} s`;
+  }
   if (r.type === 'controller') return `restarted (${(out as ControllerOutput).history.length} values given so far)`;
   if (r.type === 'code') { const f = (out as { functions: string[] }).functions; return `${f.length} function${f.length === 1 ? '' : 's'}: ${f.join(', ')}`; }
   if (r.type === 'scheme') return `${(out as SchemeOutput).objects.length} objects; Apply scheme makes them in order`;
@@ -408,6 +461,12 @@ export function App() {
       'density-section': { time: '20', number: '15', attack: '(attacks (exponential-value 0.0 0.1 100))', duration: '100', pitch: '(rv 40 80)', velocity: 'mf', channel: '1' },
       'density-curve-section': { time: '20', shape: 'expo-shape', minimum: '1', maximum: '20', unit: '1', duration: '(rv 100 200)', pitch: '(walk c3 (rv -5 5) c1 c5)', velocity: '(convert line-shape (from-number) pp ff)', channel: '1' },
       code: { language: 'lisp', code: CODE_EXAMPLES.lisp },
+      'controller-value': { value: '0', controller: '10', channel: '1' },
+      'controller-data': { clock: '100', number: '100', rhythm: '1', value: '(convert sine-shape (from-number) 0 127)', controller: '7', channel: '1', reset: '' },
+      'controller-density': { time: '30', number: '100', attack: '(random-value 0.0 100)', value: '(random-value 0 127)', controller: '7', channel: '1', reset: '' },
+      'program-change': { program: '1', channel: '1' },
+      'program-data': { clock: '200', number: '10', rhythm: '1', program: '(random-value 1 32)', channel: '1' },
+      'program-density': { time: '30', number: '10', attack: '(random-value 0.0 100)', program: '(random-value 1 32)', channel: '1' },
       'note-section': { clock: '150', number: '20', notes: '(make-note-function (rv 1 3) (major c4) (rv 50 90) 1)', delay: '' },
       'structured-section': { clock: '200', structure: '(in-sequence (in-parallel (in-sequence (a-note 1 60 mf 1) (a-rest 3) (a-note 1 67 mf 1))\n                          (in-sequence (a-note 2 67 mf 1) (a-note 1 60 mf 1)))\n             (a-note 5 c3 f 1))' },
     };
@@ -598,7 +657,7 @@ export function App() {
       setNotice((n) => (n.startsWith('Loading instruments') ? '' : n));
     }
     player.current = new Player(out);
-    const { events } = toEvents(section.notes, { articulation: env.prefs.articulation ?? 0 });
+    const { events } = toEvents(section.notes, { articulation: env.prefs.articulation ?? 0 }, section.ctrl);
     player.current.play(events, {
       // Without a selection the whole section loops, from 0 to its full length.
       from: selection?.[0], to: selection?.[1] ?? section.duration, loop,
@@ -641,7 +700,7 @@ export function App() {
     if (!section || !record) return;
     const bpm = Number(tempoText);
     if (!(bpm > 0)) { setErr({ message: 'Tempo must be a positive number of beats per minute' }); return; }
-    const { bytes, warnings } = writeMidi(section.notes, { format, bpm, name: record.name, articulation: 0 });
+    const { bytes, warnings } = writeMidi(section.notes, { format, bpm, name: record.name, articulation: 0, ctrl: section.ctrl });
     download(bytes, `${record.name}.mid`);
     setNotice(`Exported ${record.name}.mid (format ${format}, ${bpm} bpm).${warnings.length ? ' ' + warnings.join('. ') + '.' : ''}`);
   };
@@ -1053,6 +1112,7 @@ export function App() {
           <div id="piano-roll" className="roll-body">
             <PianoRoll
               notes={section.notes}
+              ctrl={section.ctrl}
               duration={section.duration}
               prefs={env.prefs}
               position={() => player.current?.position()}

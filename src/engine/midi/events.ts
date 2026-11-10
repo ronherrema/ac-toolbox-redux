@@ -1,15 +1,16 @@
 // A section's notes as note-on/note-off events in ms: chords split, pitches and
 // velocities rounded, overlapping notes on the same key resolved.
 
-import { pitchesOf, type Note } from '../sections/types.js';
+import { pitchesOf, type Ctrl, type Note } from '../sections/types.js';
 
 export interface MidiEvent {
   /** ms */
   time: number;
-  kind: 'on' | 'off';
+  /** note on/off, controller value, program change */
+  kind: 'on' | 'off' | 'cc' | 'pc';
   ch: number;   // 1-16
-  key: number;  // 0-127
-  vel: number;  // 1-127 for on, 0 for off
+  key: number;  // 0-127: the key, or the controller number (cc), or the program 0-127 (pc)
+  vel: number;  // 1-127 for on, 0 for off, the value for cc
 }
 
 export interface EventOptions {
@@ -21,7 +22,7 @@ export interface EventList { events: MidiEvent[]; warnings: string[] }
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 
-export function toEvents(notes: Note[], opts: EventOptions = {}): EventList {
+export function toEvents(notes: Note[], opts: EventOptions = {}, ctrl: Ctrl[] = []): EventList {
   const warnings: string[] = [];
   let skippedZero = 0, rounded = false;
   type Raw = { on: number; off: number; ch: number; key: number; vel: number };
@@ -58,7 +59,13 @@ export function toEvents(notes: Note[], opts: EventOptions = {}): EventList {
     events.push({ time: r.on, kind: 'on', ch: r.ch, key: r.key, vel: r.vel });
     events.push({ time: r.off, kind: 'off', ch: r.ch, key: r.key, vel: 0 });
   }
-  // Note-offs before note-ons at the same time.
-  events.sort((a, b) => a.time - b.time || (a.kind === b.kind ? 0 : a.kind === 'off' ? -1 : 1));
+  for (const c of ctrl) {
+    events.push(c.type === 'cc'
+      ? { time: c.start, kind: 'cc', ch: c.ch, key: clamp(Math.round(c.number), 0, 127), vel: clamp(Math.round(c.value), 0, 127) }
+      : { time: c.start, kind: 'pc', ch: c.ch, key: clamp(Math.round(c.value) - 1, 0, 127), vel: 0 });
+  }
+  // Note-offs first at the same time, then controllers and program changes, then note-ons.
+  const rank = { off: 0, pc: 1, cc: 2, on: 3 } as const;
+  events.sort((a, b) => a.time - b.time || rank[a.kind] - rank[b.kind]);
   return { events, warnings };
 }

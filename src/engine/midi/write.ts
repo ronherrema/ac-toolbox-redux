@@ -1,6 +1,6 @@
 // Standard MIDI File writer: format 0 or 1, 480 ticks per quarter note.
 
-import type { Note } from '../sections/types.js';
+import type { Ctrl, Note } from '../sections/types.js';
 import { toEvents, type MidiEvent } from './events.js';
 
 export interface WriteOptions {
@@ -10,6 +10,8 @@ export interface WriteOptions {
   ppq?: number;
   name?: string;
   articulation?: number;
+  /** controller values and program changes */
+  ctrl?: Ctrl[];
 }
 
 export interface MidiFile { bytes: Uint8Array; warnings: string[] }
@@ -46,12 +48,15 @@ export function writeMidi(notes: Note[], opts: WriteOptions = {}): MidiFile {
   const bpm = opts.bpm ?? 120;
   if (!(bpm > 0)) throw new Error('tempo must be positive');
   const ppq = opts.ppq ?? 480;
-  const { events, warnings } = toEvents(notes, { articulation: opts.articulation });
+  const { events, warnings } = toEvents(notes, { articulation: opts.articulation }, opts.ctrl);
   const toTick = (ms: number) => Math.round((ms * ppq * bpm) / 60000);
   const usPerQuarter = Math.round(60_000_000 / bpm);
 
   const midiBytes = (e: MidiEvent) =>
-    e.kind === 'on' ? [0x90 | (e.ch - 1), e.key, e.vel] : [0x80 | (e.ch - 1), e.key, 0];
+    e.kind === 'on' ? [0x90 | (e.ch - 1), e.key, e.vel]
+    : e.kind === 'cc' ? [0xb0 | (e.ch - 1), e.key, e.vel]
+    : e.kind === 'pc' ? [0xc0 | (e.ch - 1), e.key]
+    : [0x80 | (e.ch - 1), e.key, 0];
   // Ticks after rounding can make an off land before its on; keep offs >= ons.
   const tickEvents = (evs: MidiEvent[]): TickEvent[] => {
     const onTick = new Map<string, number>();
@@ -63,6 +68,7 @@ export function writeMidi(notes: Note[], opts: WriteOptions = {}): MidiFile {
       return { tick, bytes: midiBytes(e), off: e.kind === 'off' };
     });
     out.sort((a, b) => a.tick - b.tick || (a.off === b.off ? 0 : a.off ? -1 : 1));
+    // (a stable sort: controllers and program changes stay before the note-ons at their tick)
     return out;
   };
 

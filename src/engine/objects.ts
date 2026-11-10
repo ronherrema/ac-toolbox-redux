@@ -17,8 +17,10 @@ import { readMidi } from './midi/read.js';
 import { type ObjV, type Value, print, typeName } from './values.js';
 import { DEFAULT_SHAPE_NAMES, DEFAULT_SHAPE_POINTS, maskObj, shapeObj, type MaskData, type ShapeData } from './shapes.js';
 import { toNum } from './source.js';
-import { filterSection, filterValues, normParam, transformSection, transformValues, type Param, type TransformFields } from './transform.js';
+import { passes, filterSection, filterValues, normParam, transformSection, transformValues, type Param, type TransformFields } from './transform.js';
 import { resolveObject } from './lib/masks.js';
+import { DYNAMICS } from './symbols.js';
+import { makeMidiData, makeMidiDensity, makeMidiValue, isCtrlSpec, transformCtrl, filterCtrl } from './sections/midiobjects.js';
 import { makeNoteSection, makeStructuredSection, sectionEditor, type NoteSectionInput, type StructuredInput } from './sections/structure.js';
 
 export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
@@ -27,11 +29,13 @@ export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
   | 'controller' | 'scheme'
   | 'transform' | 'filter' | 'derived'
   | 'density-section' | 'density-curve-section' | 'code' | 'imported'
-  | 'note-section' | 'structured-section';
+  | 'note-section' | 'structured-section'
+  | 'controller-value' | 'controller-data' | 'controller-density' | 'program-change' | 'program-data' | 'program-density';
 
 /** Object types whose output is a section (notes), playable and exportable. */
 export const SECTION_TYPES: ObjectType[] = [
   'data-section', 'density-section', 'density-curve-section', 'imported', 'note-section', 'structured-section',
+  'controller-value', 'controller-data', 'controller-density', 'program-change', 'program-data', 'program-density',
   'sequential-section', 'parallel-section', 'timed-section', 'generate-sequential', 'generate-parallel',
 ];
 export const isSectionType = (t: ObjectType) => SECTION_TYPES.includes(t);
@@ -68,6 +72,12 @@ export const OBJECT_FIELDS: Record<ObjectType, Partial<Record<ObjectMode | 'defa
   imported: { default: ['file'] },
   'note-section': { default: ['clock', 'number', 'notes', 'delay'] },
   'structured-section': { default: ['clock', 'structure'] },
+  'controller-value': { default: ['value', 'controller', 'channel'] },
+  'controller-data': { default: ['clock', 'number', 'rhythm', 'value', 'controller', 'channel', 'reset'] },
+  'controller-density': { default: ['time', 'number', 'attack', 'value', 'controller', 'channel', 'reset'] },
+  'program-change': { default: ['program', 'channel'] },
+  'program-data': { default: ['clock', 'number', 'rhythm', 'program', 'channel'] },
+  'program-density': { default: ['time', 'number', 'attack', 'program', 'channel'] },
 };
 
 export interface CodeOutput { functions: string[] }
@@ -102,6 +112,7 @@ export function checkName(name: string, env: Environment) {
   if (env.getObject(n) === undefined && /^[a-g](#|f)?-?\d+$/.test(n)) {
     throw new AcError(`${name} is a pitch name and cannot be used as an object name`);
   }
+  if (n in DYNAMICS) throw new AcError(`${name} is a dynamic (velocity ${DYNAMICS[n]}) and cannot be used as an object name`);
 }
 
 /** Names of symbols mentioned anywhere in a record's input (to track dependencies). */
@@ -343,6 +354,12 @@ function computeOutput(env: Environment, rec: ObjectRecord, ctx: Ctx): ObjectOut
     case 'density-curve-section': return makeDensityCurveSection(rec.input as unknown as DensityCurveInput, ctx);
     case 'note-section': return makeNoteSection(rec.input as unknown as NoteSectionInput, ctx);
     case 'structured-section': return makeStructuredSection(rec.input as unknown as StructuredInput, ctx);
+    case 'controller-value': return makeMidiValue('cc', rec.input, ctx);
+    case 'controller-data': return makeMidiData('cc', rec.input, ctx);
+    case 'controller-density': return makeMidiDensity('cc', rec.input, ctx);
+    case 'program-change': return makeMidiValue('pc', rec.input, ctx);
+    case 'program-data': return makeMidiData('pc', rec.input, ctx);
+    case 'program-density': return makeMidiDensity('pc', rec.input, ctx);
     case 'code': return tag('code', () => ({
       functions: runCode((rec.input.language === 'javascript' ? 'javascript' : 'lisp'), rec.input.code ?? '', codeFunctions(env, rec.name), env, ctx),
     }));
@@ -405,7 +422,12 @@ function makeTransform(rec: ObjectRecord, ctx: Ctx): ObjectOutput {
     if (text) fields[p] = tag(f, () => evaluate(readOne(text), ctx));
   }
   if (!Object.keys(fields).length) throw new AcError('give a transformer in at least one field, e.g. pitch (transpose 12)');
-  if (src.t === 'obj' && src.kind === 'section') return transformSection((src.data as { section: SectionOutput }).section, fields, ctx);
+  if (src.t === 'obj' && src.kind === 'section') {
+    let sec = (src.data as { section: SectionOutput }).section;
+    // (controller-transform 'value ...) in WHATEVER changes the controller messages only.
+    if (isCtrlSpec(fields.whatever, 'ctrl-transform')) { sec = tag('whatever', () => transformCtrl(sec, fields.whatever as ObjV, ctx)); delete fields.whatever; }
+    return Object.keys(fields).length ? transformSection(sec, fields, ctx) : sec;
+  }
   return { values: tag('whatever', () => transformValues(sequenceOf(src) ?? [], fields, ctx)) };
 }
 
@@ -416,7 +438,10 @@ function makeFilter(rec: ObjectRecord, ctx: Ctx): ObjectOutput {
   const filter = tag('filter', () => evaluate(readOne(fieldText(rec, 'filter')), ctx));
   const param = tag('parameter', () => normParam(readOne(rec.input.parameter?.trim() || 'whatever')));
   const gaps = rec.input.gaps === undefined ? true : truthyText(rec.input.gaps);
-  if (src.t === 'obj' && src.kind === 'section') return tag('filter', () => filterSection((src.data as { section: SectionOutput }).section, filter, param, gaps, ctx));
+  if (src.t === 'obj' && src.kind === 'section') {
+    if (isCtrlSpec(filter, 'ctrl-filter')) return tag('filter', () => filterCtrl((src.data as { section: SectionOutput }).section, filter, ctx, passes));
+    return tag('filter', () => filterSection((src.data as { section: SectionOutput }).section, filter, param, gaps, ctx));
+  }
   return { values: tag('filter', () => filterValues(sequenceOf(src) ?? [], filter, ctx)) };
 }
 

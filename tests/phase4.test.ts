@@ -50,8 +50,8 @@ describe('combined sections', () => {
 
   it('can be combined again (a sequential of parallels)', () => {
     const env = base();
-    makeObject(env, { name: 'p', type: 'parallel-section', input: { sections: 'a b' } });
-    makeObject(env, { name: 'q', type: 'sequential-section', input: { sections: 'p p' } });
+    makeObject(env, { name: 'pa', type: 'parallel-section', input: { sections: 'a b' } });
+    makeObject(env, { name: 'q', type: 'sequential-section', input: { sections: 'pa pa' } });
     expect(sec(env, 'q').notes).toHaveLength(12);
   });
 });
