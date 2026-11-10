@@ -1150,6 +1150,13 @@ export function App() {
                     </>
                 : record.type === 'scheme'
                   ? <ol className="scheme-list">{(record.output as SchemeOutput).objects.map((n, i) => <li key={i} className="mono">{n}{env.records.has(n.toLowerCase()) ? '' : ' (not defined)'}</li>)}</ol>
+                : record.type === 'rule-stockpile'
+                  ? <><p className="muted small">Rules; rewrite them with (rewrite &apos;{(record.output as unknown as { rules: [string, string][] }).rules[0][0]} {record.name}).</p>
+                      <ul className="scheme-list">{(record.output as unknown as { rules: [string, string][] }).rules.map(([l, r]) => <li key={l} className="mono">{l} → {r}</li>)}</ul></>
+                : isStreamType(record.type)
+                  ? <p className="muted small">A stream makes its events while it plays, so it has no values to show. Play it below; the Live panel (top right) has the sliders, test values and MIDI input it can read.</p>
+                : record.type === 'sound-file'
+                  ? <LineCanvas lines={[(() => { const sm = (record.output as unknown as SoundOutput).sound.samples; const step = Math.max(1, Math.floor(sm.length / 2000)); return sm.filter((_, i) => i % step === 0); })()]} height={120} ariaLabel={`Waveform of ${record.name}`} />
                   : <p className="mono">{print({ t: 'list', items: (record.output as { values: never[] }).values ?? [] })}</p>}
           </div>
         )}

@@ -143,9 +143,42 @@ Under **+ More…**:
   start and end together on one channel become a chord; the clock is a quarter note, so
   `(extract 'rhythm ...)` gives quarters). Use **Methods** to transform, filter, slice it.
 
-Not included: the XY section (the reference has no description of it), and the parts of
-the original left out on purpose (Csound, OSC, note structures, streams, communities,
-spectrum files, MIDI controller and program objects).
+## Everything else from the reference (0.7)
+
+Only Csound and OSC are left out (and the XY section, which the reference doesn't describe).
+Under **+ More…**:
+
+- **Note section** (clock, number, a generator of notes) and **Structured section** (clock, one
+  note structure). Note structures: `a-note`, `a-rest`, `a-delay`, `in-sequence`,
+  `in-parallel`, `create-sequence`, `make-note-function`, `chaotic-notes`, `insert-to-section`,
+  `extract 'note`, `simplify-chords`. The default note structure **wilhelmus** is the
+  toolbox's own transcription (from the rule system in the help for REWRITE: 62 notes).
+  A section also counts as a collection of its notes: `(random-choice section1)`.
+- **MIDI controller value / data / density** and **MIDI program change / data / density**.
+  They play, export (controller and program messages in the .mid) and combine in parallel and
+  sequential sections. `controller-transform` / `program-transform` in a transform's WHATEVER,
+  `controller-filter` / `program-filter` with OTHER in a filter. Controller values are drawn
+  along the bottom of the piano roll.
+- **Streams**: data, note, controller, program, parallel and generated parallel streams. They
+  play until Stop. **Live** (top right) has 8 stream sliders (`slider-value`), 16 test values
+  (`test-value`, a number, list or generator) and a MIDI input whose controllers
+  `external-value` reads. The default stream **testing** plays middle C.
+- **Community** and **Generate community**: sections joined in name only; they play together.
+- **Rule stockpile** (a grammar, `name -> replacement` per line) for `rewrite`.
+- **Sound file (from numbers)**: `write-sf`; Play sound, Save .wav.
+
+Files: `read-text-file`, `read-spectrum-file` (SPEAR partials as text, Audacity, Amadeus),
+`read-tracks-file`, `load-sound-file` (WAVE or AIFF). A web page cannot open a path on disk,
+so the first time a file is needed you choose it; it is kept **with the project** (saved in
+the project file) and its name is written into the expression, e.g.
+`(read-spectrum-file :file "voice.txt" :round 1)`, so it is read again without asking. Hetro
+files are a Csound format and are left out; export partials from SPEAR as text instead.
+
+Also new: around 120 functions and tools that were missing (`combine`, `cal`, `act-sort`,
+`mingle`, `interpolate-chords`, the pulse and sieve tools, `metric-values`, `split`,
+`map-text`, `function-of-x`, `plot-many`, the spectrum tools, `shortcut`, `add-new-generator`
+and the other help-adding tools, and so on). Two things cannot work in a browser and say so:
+`unix` (running a shell command) and `act-choose-directory-dialog`.
 
 ## Help
 
@@ -232,9 +265,9 @@ Toolbox functions so far: `random-value` (rv), `random-choice` (rc), `series-val
 - `tests/reference/` — runs all 2,435 examples extracted from the function reference.
   An example passes if it evaluates without error; examples that call functions not built yet,
   or objects defined in other examples, are counted as pending. Progress is written to
-  `fixtures/reference-coverage.json` (now 1,310 run, 0 errors). What remains pending is
-  mostly later phases (transformers, filters on objects, help windows) or out of scope
-  (Csound, OSC, note structures, spectrum files). Examples the reference itself shows ending
+  `fixtures/reference-coverage.json` (now about 2,130 run, 0 errors). What remains pending is
+  Csound and OSC, examples that need a file you choose (a SPEAR analysis, a sound file), and
+  examples that use objects made in another entry's examples. Examples the reference itself shows ending
   in an error message are listed in `EXPECTED_ERRORS` and must fail.
 
 ## Decisions made while building

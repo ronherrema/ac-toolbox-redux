@@ -143,15 +143,16 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy, extra =
                   <li><kbd>Alt-.</kbd> all notes off on every channel (stuck notes)</li>
                   <li><kbd>Ctrl/Cmd-Enter</kbd> in a field: make · Ctrl/Cmd-click Make: specify without making</li>
                   <li><kbd>Alt-/</kbd> help for the name at the cursor (or this window)</li>
+                  <li><strong>Live</strong> (top right): stream sliders, test values and a MIDI input for streams</li>
                   <li>Alt is Option on a Mac. No shortcut uses Ctrl/Cmd letters or function keys.</li>
                 </ul>
-                <p className="muted">Entries marked n/a are not part of this app: either a later phase or outside its scope (Csound, OSC, note structures, spectrum files, the original's menus).</p>
+                <p className="muted">Entries marked n/a are not part of this app: Csound and OSC are left out. Tools that read a file ask you to choose it the first time; it is then kept with the project.</p>
               </div>
             )
           ) : (
             <>
               <h2 className={entry.kind === 'function' ? 'mono' : ''}>{entry.name}</h2>
-              {entry.kind === 'function' && !works(entry.name) && <p className="help-na">Not available in this app (a later phase, or outside its scope).</p>}
+              {entry.kind === 'function' && !works(entry.name) && <p className="help-na">Not available in this app: Csound and OSC are left out.</p>}
               {entry.signatures.map((s) => <pre key={s} className="help-sig">{s}</pre>)}
               {entry.paragraphs.map((p, i) => <p key={i} className="help-para">{linkify(p)}</p>)}
               {entry.examples.length > 0 && <h3>Examples</h3>}

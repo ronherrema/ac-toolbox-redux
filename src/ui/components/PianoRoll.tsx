@@ -61,7 +61,7 @@ export function PianoRoll({ notes, ctrl = [], duration, prefs, position, selecti
       const grid = cssVar(c, '--grid'), muted = cssVar(c, '--muted');
       g.font = '11px system-ui, sans-serif';
       // octave lines at each C
-      for (let p = lo; p <= hi; p++) {
+      for (let p = lo; p <= hi && notes.length; p++) {
         if (((p % 12) + 12) % 12 !== 0) continue;
         g.strokeStyle = grid; g.lineWidth = 1;
         g.beginPath(); g.moveTo(PAD.l, y(p) + rowH / 2); g.lineTo(size.w - PAD.r, y(p) + rowH / 2); g.stroke();
