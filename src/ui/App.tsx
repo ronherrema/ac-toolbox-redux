@@ -468,21 +468,26 @@ export function App() {
     setPlaying(true);
   };
 
-  // Keyboard shortcuts work everywhere, including inside the fields, so none of them
-  // is a key that types something: Ctrl/Cmd-P plays or stops, Ctrl/Cmd-. and Esc stop,
-  // Ctrl/Cmd-Shift-. sends all notes off, Alt-L switches looping.
+  // Keyboard shortcuts work everywhere, including inside the fields. They all use
+  // Alt (Option on a Mac) so they don't take the browser's Ctrl/Cmd keys (print, ...)
+  // or function keys, which other software often claims: Alt-P plays or stops, Esc
+  // stops, Alt-L switches looping, Alt-. sends all notes off, Alt-/ opens help.
+  // e.code is used because Option changes the character a key types on a Mac.
   const keys = useRef({ play, stop, panic, playing, loop });
   keys.current = { play, stop, panic, playing, loop };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const k = keys.current;
+      const alt = e.altKey && !mod && !e.shiftKey;
       if (e.key === 'Escape') { k.stop(); setHelp((h) => (h.open ? { open: false } : h)); }
-      else if (e.key === 'F1') { e.preventDefault(); setHelp((h) => (h.open ? h : { open: true })); }
-      else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyP') { e.preventDefault(); if (k.playing) k.stop(); else k.play(); }
-      else if (mod && e.shiftKey && e.code === 'Period') { e.preventDefault(); k.panic(); }
-      else if (mod && e.key === '.') { e.preventDefault(); k.stop(); }
-      else if (e.altKey && !mod && e.code === 'KeyL') {
+      else if (alt && e.code === 'KeyP') { e.preventDefault(); if (k.playing) k.stop(); else void k.play(); }
+      else if (alt && e.code === 'Period') { e.preventDefault(); k.panic(); }
+      else if (alt && e.code === 'Slash') {
+        // In a field, the field opens help for the name at the cursor.
+        if (!(e.target instanceof Element && e.target.closest('.cm-editor'))) { e.preventDefault(); setHelp((h) => (h.open ? h : { open: true })); }
+      }
+      else if (alt && e.code === 'KeyL') {
         e.preventDefault();
         const next = !k.loop;
         setLoop(next);
@@ -567,7 +572,7 @@ export function App() {
           }}
         />
         <div className="topbar-right">
-          <button onClick={() => openHelp()} title="Help (F1 on a name in any field)">Help</button>
+          <button onClick={() => openHelp()} title="Help (Alt-/; in a field, help for the name at the cursor)">Help</button>
           <label className="inline">
             Middle C
             <select
@@ -784,8 +789,8 @@ export function App() {
           {section && record ? (
             <>
               {playing
-                ? <button className="primary" onClick={stop} title="Stop: Ctrl/Cmd-P, Ctrl/Cmd-. or Esc">Stop</button>
-                : <button className="primary" onClick={play} title="Play: Ctrl/Cmd-P">{selection ? 'Play selection' : 'Play'}</button>}
+                ? <button className="primary" onClick={stop} title="Stop: Alt-P or Esc">Stop</button>
+                : <button className="primary" onClick={play} title="Play: Alt-P">{selection ? 'Play selection' : 'Play'}</button>}
               <label className="inline" title="Loop: Alt-L"><input type="checkbox" checked={loop} onChange={(e) => { setLoop(e.target.checked); player.current?.setLoop(e.target.checked); }} /> Loop</label>
               <p className="info">
                 {record.name}: {section.count} events, {section.notes.length} notes, {(section.duration / 1000).toFixed(2)} s, seed {record.seed}
@@ -806,7 +811,7 @@ export function App() {
             <button className="quiet" onClick={() => setInstOpen((o) => !o)} aria-expanded={instOpen} title="Choose the instrument for each channel">Instruments</button>
           )}
           {portId && (
-            <button className="quiet" onClick={panic} title="All notes off on every channel, for stuck notes (Ctrl/Cmd-Shift-.)">All notes off</button>
+            <button className="quiet" onClick={panic} title="All notes off on every channel, for stuck notes (Alt-.)">All notes off</button>
           )}
           {section && !rollHidden && (
             <div className="segmented view-toggle" role="radiogroup" aria-label="Show the section as">

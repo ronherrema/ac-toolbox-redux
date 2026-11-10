@@ -53,13 +53,17 @@ The engine, REPL and tests need only Node 20+; the app needs a browser.
 
 | Keys | Does |
 | --- | --- |
-| Ctrl/Cmd-P | play or stop (works while typing in a field) |
-| Ctrl/Cmd-. or Esc | stop |
+| Alt-P | play or stop (works while typing in a field) |
+| Esc | stop |
 | Alt-L | loop on or off |
-| Ctrl/Cmd-Shift-. | all notes off on all 16 channels (stuck notes); also the All notes off button |
+| Alt-. | all notes off on all 16 channels (stuck notes); also the All notes off button |
 | Ctrl/Cmd-Enter in a field | make |
 | Ctrl/Cmd-click Make | specify without making |
-| F1 | help for the name at the cursor |
+| Alt-/ | help for the name at the cursor (outside a field: the help window) |
+
+Alt is Option on a Mac. The shortcuts avoid Ctrl/Cmd letters (print, find ...) and function
+keys, which are often taken by other software; they go by key position, so they work with
+any keyboard layout's Option characters.
 
 ## Combining, controllers and schemes (phase 4)
 
@@ -116,9 +120,9 @@ then cached by the browser. MIDI ports appear in the same menu after **Connect M
 
 ## Help
 
-**Help** (top right, or F1) opens the function reference: every function and topic, with a
+**Help** (top right, or Alt-/) opens the function reference: every function and topic, with a
 search that also looks through the descriptions. Put the cursor on a name in any field and
-press **F1** (or Ctrl/Cmd-Shift-H) to open its entry; `(show-help 'walk)` in the expressions box
+press **Alt-/** (Option-/ on a Mac) to open its entry; `(show-help 'walk)` in the expressions box
 does the same. Each example has **Run** (result shown underneath, plots drawn) and **Copy**
 (into the expressions box). Entries marked n/a are not in this app. The help text is built
 from `reference/function-reference.txt` by `npm run extract-help`.

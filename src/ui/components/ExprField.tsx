@@ -15,7 +15,7 @@ interface Props {
   ariaLabel: string;
   /** empty the field after submitting (the expression box) */
   clearOnSubmit?: boolean;
-  /** F1 or Mod-Shift-H: help for the name at the cursor */
+  /** Alt-/ (Option-/): help for the name at the cursor */
   onHelp?: (word: string) => void;
 }
 
@@ -82,8 +82,6 @@ export function ExprField({ value, onChange, onSubmit, placeholder, multiline = 
           history(),
           keymap.of([
             { key: 'Mod-Enter', run: (v) => submit(v) },
-            { key: 'F1', run: (v) => { cb.current.onHelp?.(wordAt(v)); return !!cb.current.onHelp; } },
-            { key: 'Mod-Shift-h', run: (v) => { cb.current.onHelp?.(wordAt(v)); return !!cb.current.onHelp; } },
             ...(multiline ? [] : [{ key: 'Enter', run: (v: EditorView) => submit(v) }]),
             ...defaultKeymap,
             ...historyKeymap,
@@ -92,6 +90,15 @@ export function ExprField({ value, onChange, onSubmit, placeholder, multiline = 
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           bracketMatching(),
           EditorView.lineWrapping,
+          // By key position (e.code): on a Mac, Option-/ types a character instead of '/'.
+          EditorView.domEventHandlers({
+            keydown: (e, v) => {
+              if (!(e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'Slash') || !cb.current.onHelp) return false;
+              e.preventDefault();
+              cb.current.onHelp(wordAt(v));
+              return true;
+            },
+          }),
           EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
           cmPlaceholder(placeholder ?? ''),
           theme,

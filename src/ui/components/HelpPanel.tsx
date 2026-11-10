@@ -115,16 +115,17 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy }: Props
                 <p>{entries.filter((e) => e.kind === 'function').length} functions and {entries.filter((e) => e.kind === 'topic').length} topics from the function reference. Search on the left, or:</p>
                 <ul>
                   <li>type <code>(show-help 'random-value)</code> in the expressions box;</li>
-                  <li>put the cursor on a name in any field and press <kbd>F1</kbd> (or <kbd>Ctrl/Cmd-Shift-H</kbd>);</li>
+                  <li>put the cursor on a name in any field and press <kbd>Alt-/</kbd> (Option-/ on a Mac);</li>
                   <li>click a NAME IN CAPITALS in a help text to follow it.</li>
                 </ul>
                 <p>Each example has <strong>Run</strong>, which shows the result here, and <strong>Copy</strong>, which puts it in the expressions box to edit. Examples that make objects (<code>fill-template</code>) add them to your project, so run them in order.</p>
                 <h3>Keyboard</h3>
                 <ul>
-                  <li><kbd>Ctrl/Cmd-P</kbd> play or stop · <kbd>Ctrl/Cmd-.</kbd> or <kbd>Esc</kbd> stop · <kbd>Alt-L</kbd> loop on or off</li>
-                  <li><kbd>Ctrl/Cmd-Shift-.</kbd> all notes off on every channel (stuck notes)</li>
+                  <li><kbd>Alt-P</kbd> play or stop · <kbd>Esc</kbd> stop · <kbd>Alt-L</kbd> loop on or off</li>
+                  <li><kbd>Alt-.</kbd> all notes off on every channel (stuck notes)</li>
                   <li><kbd>Ctrl/Cmd-Enter</kbd> in a field: make · Ctrl/Cmd-click Make: specify without making</li>
-                  <li><kbd>F1</kbd> help for the name at the cursor</li>
+                  <li><kbd>Alt-/</kbd> help for the name at the cursor (or this window)</li>
+                  <li>Alt is Option on a Mac. No shortcut uses Ctrl/Cmd letters or function keys.</li>
                 </ul>
                 <p className="muted">Entries marked n/a are not part of this app: either a later phase or outside its scope (Csound, OSC, note structures, spectrum files, the original's menus).</p>
               </div>
