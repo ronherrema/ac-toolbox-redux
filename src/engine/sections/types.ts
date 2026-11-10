@@ -31,6 +31,8 @@ export interface SectionOutput {
   duration: number;
   /** number of events generated, rests included */
   count: number;
+  /** a community: the names of its members (played together) */
+  members?: string[];
   /** the clock unit used, in ms (for the export tempo) */
   clock?: number;
 }

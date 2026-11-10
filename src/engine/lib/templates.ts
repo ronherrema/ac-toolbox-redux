@@ -70,6 +70,14 @@ const BUILDERS: Record<string, Builder> = {
   'program-stream': (name, a) => fields(name, 'program-stream', ['clock', 'rhythm', 'program', 'channel'], a),
   'parallel-stream': (name, a) => ({ name, type: 'parallel-stream', input: { streams: names(a) } }),
   'generate-parallel-stream': (name, a) => fields(name, 'generate-parallel-stream', ['number', 'stream'], a),
+  // (fill-template rule-stockpile name lhs -> rhs lhs -> rhs ...)
+  'rule-stockpile': (name, a) => {
+    const lines: string[] = [];
+    for (let i = 0; i < a.length; i += 3) lines.push(a.slice(i, i + 3).map(print).join(' '));
+    return { name, type: 'rule-stockpile', input: { rules: lines.join('\n') } };
+  },
+  community: (name, a) => ({ name, type: 'community', input: { objects: names(a) } }),
+  'generate-community': (name, a) => fields(name, 'generate-community', ['number', 'expression'], a),
   // MIDI objects: the fields in the order of the original's templates.
   'make-midi-controller-value-object': (name, a) => fields(name, 'controller-value', ['value', 'controller', 'channel'], a),
   'controller-value-object': (name, a) => fields(name, 'controller-value', ['value', 'controller', 'channel'], a),
@@ -99,9 +107,19 @@ function generated(name: string, type: 'generate-sequential' | 'generate-paralle
 defineSpecial('fill-template', (form, ctx) => {
   const [, typeV, nameV, ...args] = form.items;
   if (typeV?.t !== 'sym') throw new AcError('fill-template needs an object type, e.g. data-section');
+  // (fill-template write-sf expression number [min max]) has no name: the sound file object gets one.
+  if (typeV.name === 'write-sf') {
+    let i = 1;
+    while (ctx.env.records.has(`sound${i}`)) i++;
+    const keys = ['expression', 'number', 'minimum', 'maximum'];
+    const rec: ObjectRecord = { name: `sound${i}`, type: 'sound-file', input: Object.fromEntries(keys.map((k, j) => [k, text(form.items[2 + j])])) };
+    makeObject(ctx.env, rec, ctx.rng.u32());
+    return ctx.env.getObject(rec.name)!;
+  }
   const build = BUILDERS[typeV.name];
   if (!build) {
-    throw new AcError(`fill-template ${typeV.name} is not available yet (later phase 4-6 or out of scope)`);
+    if (/csound|osc|score-object|xy-section/.test(typeV.name)) throw new AcError(`fill-template ${typeV.name}: ${/xy/.test(typeV.name) ? 'the XY section is not part of this app (its description is missing from the reference)' : 'Csound and OSC are left out of this app'}`);
+    throw new AcError(`fill-template ${typeV.name} is not a type this app knows`);
   }
   if (nameV?.t !== 'sym') throw new AcError('fill-template needs a name for the object');
   const rec = build(nameV.name, args);
@@ -109,4 +127,4 @@ defineSpecial('fill-template', (form, ctx) => {
   return ctx.env.getObject(nameV.name)!;
 });
 
-export const TEMPLATE_TYPES = Object.keys(BUILDERS);
+export const TEMPLATE_TYPES = [...Object.keys(BUILDERS), 'write-sf'];

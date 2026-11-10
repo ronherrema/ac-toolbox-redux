@@ -228,11 +228,13 @@ define({
 
 // ---------- lists ----------
 
-define({
-  name: 'collect-things', kind: 'tool', family: 'lists', rest: 'things',
-  summary: 'A list of the things given, each generator applied once.',
-  impl: (a, ctx) => list((a.rest ?? []).map((v) => (v.t === 'closure' ? v.src.next(ctx) : v))),
-});
+// Symbols are kept as they are (they are often rule names for REWRITE); other forms are
+// evaluated, and a generator is applied once.
+defineSpecial('collect-things', (form, ctx, scope) => list(form.items.slice(1).map((f) => {
+  if (f.t === 'sym') return f;
+  const v = evaluate(f, ctx, scope);
+  return v.t === 'closure' ? v.src.next(ctx) : v;
+})));
 
 define({
   name: 'flatten', kind: 'tool', family: 'lists', params: ['list-or-stockpile'],

@@ -27,6 +27,9 @@ import './lib/extras.js';
 import './sections/structure.js';
 import './sections/midiobjects.js';
 import './sections/stream.js';
+import './lib/files.js';
+import './lib/rules.js';
+export { NeedFile, type StoredFile } from './lib/files.js';
 export { streamRunner, isStreamType, newLive, SLIDERS, TEST_VALUES, type LiveInput, type Step } from './sections/stream.js';
 
 export { Ctx, Environment } from './context.js';

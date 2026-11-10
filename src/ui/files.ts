@@ -58,3 +58,38 @@ export function openBinaryFile(accept: string): Promise<{ name: string; bytes: U
     input.click();
   });
 }
+
+// ---------- files kept with the project (read-text-file, read-spectrum-file, load-sound-file) ----------
+
+export interface ProjectFileData { name: string; encoding: 'text' | 'base64'; data: string }
+
+/** Ask for a file and read it for the project: text as text, anything else as base64. */
+export async function pickProjectFile(accept: string, keepName?: string): Promise<ProjectFileData | undefined> {
+  const textual = /text|\.txt|\.csv/.test(accept);
+  const f = await openBinaryFile(accept);
+  if (!f) return undefined;
+  const name = keepName ?? f.name;
+  if (textual && !/\.(wav|aif|aiff|mid|midi|het)$/i.test(f.name)) return { name, encoding: 'text', data: new TextDecoder().decode(f.bytes) };
+  let bin = '';
+  for (let i = 0; i < f.bytes.length; i += 0x8000) bin += String.fromCharCode(...f.bytes.subarray(i, i + 0x8000));
+  return { name, encoding: 'base64', data: btoa(bin) };
+}
+
+/**
+ * Put the chosen file's name into the expression, so it is read again without asking:
+ * (read-text-file) -> (read-text-file "name"); (read-spectrum-file ...) -> (read-spectrum-file :file "name" ...).
+ * A call that already names a file is left alone (the missing file is then added under that name).
+ */
+export function withFileName(text: string, fn: string, name: string): string {
+  const esc = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`\\(\\s*${esc}(?=[\\s)])`, 'gi');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const after = text.slice(m.index + m[0].length);
+    const named = fn === 'read-text-file' ? /^\s*"/.test(after) : /^[^()]*:file\s/.test(after.split(')')[0] + ')');
+    if (named) continue;
+    const ins = fn === 'read-text-file' ? ` ${JSON.stringify(name)}` : ` :file ${JSON.stringify(name)}`;
+    return text.slice(0, m.index + m[0].length) + ins + after;
+  }
+  return text;
+}

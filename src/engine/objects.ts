@@ -20,7 +20,9 @@ import { toNum } from './source.js';
 import { passes, filterSection, filterValues, normParam, transformSection, transformValues, type Param, type TransformFields } from './transform.js';
 import { resolveObject } from './lib/masks.js';
 import { DYNAMICS } from './symbols.js';
+import { DEFAULT_OBJECT_NAMES } from './context.js';
 import { checkStream } from './sections/stream.js';
+import { makeSound, parseRules, rulesObj, type Rules, type SoundOutput } from './lib/rules.js';
 import { makeMidiData, makeMidiDensity, makeMidiValue, isCtrlSpec, transformCtrl, filterCtrl } from './sections/midiobjects.js';
 import { makeNoteSection, makeStructuredSection, sectionEditor, type NoteSectionInput, type StructuredInput } from './sections/structure.js';
 
@@ -32,11 +34,12 @@ export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
   | 'density-section' | 'density-curve-section' | 'code' | 'imported'
   | 'note-section' | 'structured-section'
   | 'controller-value' | 'controller-data' | 'controller-density' | 'program-change' | 'program-data' | 'program-density'
-  | 'data-stream' | 'note-stream' | 'controller-stream' | 'program-stream' | 'parallel-stream' | 'generate-parallel-stream';
+  | 'data-stream' | 'note-stream' | 'controller-stream' | 'program-stream' | 'parallel-stream' | 'generate-parallel-stream'
+  | 'rule-stockpile' | 'community' | 'generate-community' | 'sound-file';
 
 /** Object types whose output is a section (notes), playable and exportable. */
 export const SECTION_TYPES: ObjectType[] = [
-  'data-section', 'density-section', 'density-curve-section', 'imported', 'note-section', 'structured-section',
+  'data-section', 'density-section', 'density-curve-section', 'imported', 'note-section', 'structured-section', 'community', 'generate-community',
   'controller-value', 'controller-data', 'controller-density', 'program-change', 'program-data', 'program-density',
   'sequential-section', 'parallel-section', 'timed-section', 'generate-sequential', 'generate-parallel',
 ];
@@ -86,14 +89,19 @@ export const OBJECT_FIELDS: Record<ObjectType, Partial<Record<ObjectMode | 'defa
   'program-stream': { default: ['clock', 'rhythm', 'program', 'channel'] },
   'parallel-stream': { default: ['streams'] },
   'generate-parallel-stream': { default: ['number', 'stream'] },
+  'rule-stockpile': { default: ['rules'] },
+  community: { default: ['objects'] },
+  'generate-community': { default: ['number', 'expression'] },
+  'sound-file': { default: ['expression', 'number', 'minimum', 'maximum'] },
 };
 
 export interface CodeOutput { functions: string[] }
 
 export interface ControllerOutput { history: Value[] }
 export interface SchemeOutput { objects: string[] }
-export type ObjectOutput = SectionOutput | { values: Value[] } | ShapeData | MaskData | ControllerOutput | SchemeOutput | CodeOutput | StreamOutput;
+export type ObjectOutput = SectionOutput | { values: Value[] } | ShapeData | MaskData | ControllerOutput | SchemeOutput | CodeOutput | StreamOutput | Rules | SoundOutput;
 export interface StreamOutput { stream: string }
+export type { Rules, SoundOutput } from './lib/rules.js';
 
 export interface ObjectRecord {
   name: string;
@@ -118,6 +126,7 @@ export function checkName(name: string, env: Environment) {
   if (!name || !NAME_RE.test(name)) throw new AcError('A name must be one word with no spaces, quotes or parentheses');
   const n = name.toLowerCase();
   if (DEFAULT_SHAPE_NAMES.includes(n)) throw new AcError(`${name} is a built-in shape and cannot be replaced`);
+  if (DEFAULT_OBJECT_NAMES.has(n)) throw new AcError(`${name} is a default object and cannot be replaced`);
   if (env.getObject(n) === undefined && /^[a-g](#|f)?-?\d+$/.test(n)) {
     throw new AcError(`${name} is a pitch name and cannot be used as an object name`);
   }
@@ -151,6 +160,8 @@ function publish(rec: ObjectRecord): ObjV {
   if (rec.type === 'scheme') return { t: 'obj', name: rec.name, kind: 'scheme', data: rec.output };
   if (rec.type === 'code') return { t: 'obj', name: rec.name, kind: 'code', data: rec.output };
   if ((rec.output as StreamOutput).stream) return { t: 'obj', name: rec.name, kind: 'stream', data: rec.output };
+  if (rec.type === 'rule-stockpile') return rulesObj(rec.name, rec.output as Rules);
+  if (rec.type === 'sound-file') return { t: 'obj', name: rec.name, kind: 'sound', data: rec.output };
   // Transforms, filters and derived objects are whatever kind of thing they made.
   const o = rec.output as { values?: Value[]; points?: number[]; top?: number[]; bottom?: number[] };
   if (o.values) return { t: 'obj', name: rec.name, kind: 'stockpile', data: { values: o.values } };
@@ -302,6 +313,28 @@ function makeGenerated(rec: ObjectRecord, env: Environment, ctx: Ctx, parallel: 
   return inSequence(variants.map((section, i) => ({ section, gapAfter: offsets[i + 1] ?? 0 })));
 }
 
+// ---------- communities ----------
+
+/** A community: sections (or communities) joined in name only; it plays them together. */
+function makeCommunity(rec: ObjectRecord, env: Environment): SectionOutput {
+  const names = tag('objects', () => readAll(fieldText(rec, 'objects')).map(nameOfValue));
+  if (!names.length) throw tag('objects', () => { throw new AcError('name the sections of the community'); });
+  const members = names.map((n) => tag('objects', () => sectionOf(env, n, 'objects')));
+  return { ...combine(members.map((section) => ({ section, at: 0 }))), members: names };
+}
+
+/** NUMBER members, each a section from EXPRESSION (e.g. (remake&vary pitch1 rhythm1 s1)). */
+function makeGeneratedCommunity(rec: ObjectRecord, ctx: Ctx): SectionOutput {
+  const n = countField(rec, 'number', ctx);
+  const src = tag('expression', () => toSource(evaluate(readOne(fieldText(rec, 'expression')), ctx)));
+  const members = Array.from({ length: n }, (_, i) => tag('expression', () => {
+    const v = resolveObject(src.next(ctx), ctx);
+    if (v.t !== 'obj' || v.kind !== 'section') throw new AcError(`member ${i + 1} is not a section: ${print(v)}`);
+    return (v.data as { section: SectionOutput }).section;
+  }));
+  return { ...combine(members.map((section) => ({ section, at: 0 }))), members: members.map((_, i) => `${rec.name} ${i + 1}`) };
+}
+
 // ---------- schemes ----------
 
 function makeScheme(rec: ObjectRecord): SchemeOutput {
@@ -367,6 +400,10 @@ function computeOutput(env: Environment, rec: ObjectRecord, ctx: Ctx): ObjectOut
     case 'data-stream': case 'note-stream': case 'controller-stream': case 'program-stream':
     case 'parallel-stream': case 'generate-parallel-stream':
       return checkStream(env, rec, ctx);
+    case 'rule-stockpile': return tag('rules', () => parseRules(fieldText(rec, 'rules')));
+    case 'sound-file': return makeSound(rec.input, env, ctx);
+    case 'community': return makeCommunity(rec, env);
+    case 'generate-community': return makeGeneratedCommunity(rec, ctx);
     case 'controller-value': return makeMidiValue('cc', rec.input, ctx);
     case 'controller-data': return makeMidiData('cc', rec.input, ctx);
     case 'controller-density': return makeMidiDensity('cc', rec.input, ctx);

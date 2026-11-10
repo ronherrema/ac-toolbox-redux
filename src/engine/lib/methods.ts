@@ -1,7 +1,7 @@
 // The object methods as tools: backwards, join, slice; and extract, show-text,
 // show-info, clean-up-blanks for looking inside sections.
 
-import { nsValue, sectionToNS } from '../sections/structure.js';
+import { nsValue, renderNS, sectionToNS, type NS } from '../sections/structure.js';
 import type { Ctx } from '../context.js';
 import { define } from '../define.js';
 import { AcError } from '../errors.js';
@@ -143,6 +143,12 @@ define({
 
 function needSection(v: Value, ctx: Ctx, what: string): SectionOutput {
   const o = resolveObject(v, ctx);
+  // A note structure (e.g. wilhelmus) counts as a section at a clock of 1.
+  if (o.t === 'obj' && o.kind === 'structure') {
+    const notes: SectionOutput['notes'] = [];
+    const duration = renderNS((o.data as { ns: NS }).ns, 1, notes);
+    return { notes: notes.sort((x, y) => x.start - y.start), duration, count: notes.length, clock: 1 };
+  }
   if (o.t !== 'obj' || o.kind !== 'section') throw new AcError(`${what} needs a section, got ${typeName(o)} ${print(o)}`);
   return sectionData(o);
 }

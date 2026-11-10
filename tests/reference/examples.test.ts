@@ -3,7 +3,7 @@
 // objects defined elsewhere are counted, not failed.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AcError, Ctx, Environment, evaluate, formatError, lookupFn, readOne } from '../../src/engine/index.js';
+import { AcError, Ctx, Environment, evaluate, formatError, lookupFn, NeedFile, readOne } from '../../src/engine/index.js';
 import type { Value } from '../../src/engine/values.js';
 import { TEMPLATE_TYPES } from '../../src/engine/lib/templates.js';
 import { isSpecial } from '../../src/engine/eval.js';
@@ -88,7 +88,10 @@ const results: Result[] = examples.map((ex) => {
     if (EITHER.has(`${ex.entry}#${ex.n}`) && e instanceof AcError) return { ...ex, status: 'ok' };
     if (EXPECTED_ERRORS.has(`${ex.entry}#${ex.n}`) && e instanceof AcError) return { ...ex, status: 'ok' };
     if (e instanceof AcError && /Unknown name|is not an object/.test(msg)) return { ...ex, status: 'needs-objects', detail: msg };
-    if (e instanceof AcError && /phase \d/.test(msg)) return { ...ex, status: 'pending', detail: msg };
+    // Examples that read a file you choose (a SPEAR analysis, a sound file ...) cannot run here.
+    if (e instanceof NeedFile) return { ...ex, status: 'needs-objects', detail: 'needs a file: ' + msg };
+    if (e instanceof AcError && /Hetro files come from Csound|cannot choose a folder/.test(msg)) return { ...ex, status: 'pending', detail: msg };
+    if (e instanceof AcError && /phase \d|left out of this app|not part of this app/.test(msg)) return { ...ex, status: "pending", detail: msg };
     return { ...ex, status: 'error', detail: msg };
   }
 });
@@ -106,7 +109,8 @@ writeFileSync(
     total: results.length, ok: count('ok'), pending: count('pending'),
     needsObjects: count('needs-objects'), errors: count('error'),
     mostWanted: [...missingFns.entries()].sort((x, y) => y[1] - x[1]),
-    errorsDetail: results.filter((r) => r.status === 'error'),
+    errorsDetail: results.filter((r) => r.status === "error"),
+    needsDetail: results.filter((r) => r.status === "needs-objects").map((r) => `${r.entry}#${r.n}: ${r.detail?.slice(0, 120)}`),
   }, null, 1),
 );
 

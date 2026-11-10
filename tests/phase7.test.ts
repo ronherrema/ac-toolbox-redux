@@ -184,3 +184,120 @@ describe('streams', () => {
     expect(sp.playing).toBe(false);
   });
 });
+
+import { NeedFile, serializeProject, parseProject, loadProject } from '../src/engine/index.js';
+import { decodeSound } from '../src/engine/lib/files.js';
+import { wavBytes } from '../src/engine/lib/rules.js';
+import { withFileName } from '../src/ui/files.js';
+
+const SPEAR = `par-text-partials-format
+point-type time frequency amplitude
+partials-count 3
+partials-data
+0 3 0.0 0.2
+0.0 440.0 0.5 0.1 440.0 0.6 0.2 440.0 0.4
+1 2 0.1 0.2
+0.1 880.0 0.2 0.2 880.0 0.2
+2 2 0.0 0.1
+0.0 261.63 0.9 0.1 277.18 0.8
+`;
+
+describe('files, spectra and tracks', () => {
+  const env = () => {
+    const e = new Environment();
+    e.files.set('voice.txt', { name: 'voice.txt', encoding: 'text', data: SPEAR });
+    return e;
+  };
+
+  it('asks for a file it does not have, and names it in the expression afterwards', () => {
+    expect(() => ev('(read-text-file)')).toThrow(NeedFile);
+    expect(withFileName('(fill-template construct-stockpile s (read-spectrum-file :round 1))', 'read-spectrum-file', 'a b.txt'))
+      .toBe('(fill-template construct-stockpile s (read-spectrum-file :file "a b.txt" :round 1))');
+    expect(withFileName('(map-text (read-text-file))', 'read-text-file', 'x.txt')).toBe('(map-text (read-text-file "x.txt"))');
+    const e = new Environment();
+    e.files.set('words.txt', { name: 'words.txt', encoding: 'text', data: 'hello there 12 c4' });
+    expect(show(e, '(read-text-file "/Users/joe/words.txt")')).toBe('(hello there 12 c4)');
+  });
+
+  it('reads a spectrum from SPEAR partials, loudest first, and the spectrum tools use it', () => {
+    const e = env();
+    show(e, '(fill-template construct-stockpile sp (read-spectrum-file :file "voice.txt" :round 1))');
+    expect(show(e, '(spectrum->pitch sp)')).toBe('(60 69 81)');
+    expect(show(e, '(spectrum->pitch sp :sort t :name t)')).toBe('(c4 a4 a5)');
+    expect(show(e, '(spectrum->amp sp)')).toBe('(90 64 30)');
+    expect(show(e, '(peaks? sp)')).toBe('3');
+    expect(show(e, '(for-example (spectrum->chord sp 2) :number 1)')).toBe('((60 69))');
+    expect(show(e, '(spectrum->range sp)')).toBe('(60 81)');
+    expect(show(e, '(spectrum->pitch (limit-spectrum sp :low 65))')).toBe('(69 81)');
+    expect(show(e, '(spectrum->pitch (spectrum->mirror 69 0 sp))')).toBe('(78 69 57)');
+    expect(show(e, '(spectrum->structure sp 2 1 1)')).toBe('(in-parallel (a-note 1 60 90 1) (a-note 1 69 64 1))');
+    expect(show(e, '(spectrum->window sp)')).toContain('a4');
+  });
+
+  it('reads tracks and maps them to notes', () => {
+    const e = env();
+    show(e, '(fill-template construct-stockpile v (read-tracks-file :file "voice.txt" :round 1))');
+    expect(show(e, '(tracks? v)')).toBe('3');
+    expect(show(e, '(pitch-track v 1)')).toBe('(69 69 69)');
+    expect(show(e, '(pitch-track v 1 :filter t)')).toBe('(69)');
+    show(e, "(fill-template structured-section m 1 (map-tracks v '(1 2) 1 :filter t))");
+    const s = sectionOf(e, 'm');
+    expect(s.notes.map((n) => [n.start, n.pitch])).toEqual([[0, 69], [100, 81]]);
+  });
+
+  it('sound files: decode what wavBytes writes; write-sf makes a sound object', () => {
+    const bytes = wavBytes({ rate: 8000, samples: [0, 1000, -1000, 32767] });
+    expect(decodeSound(bytes)).toEqual({ rate: 8000, samples: [0, 1000, -1000, 32767] });
+    const e = new Environment();
+    e.sampleRate = 8000;
+    show(e, '(fill-template write-sf line-shape 100)');
+    const out = e.records.get('sound1')!.output as unknown as { sound: { samples: number[] } };
+    expect(out.sound.samples.length).toBe(100);
+    expect(out.sound.samples[0]).toBe(-32767);
+    expect(show(e, '(seconds->samples 2)')).toBe('16000');
+    e.files.set('s.wav', { name: 's.wav', encoding: 'base64', data: btoa(String.fromCharCode(...bytes)) });
+    expect(show(e, '(load-sound-file :file "s.wav" :size 2)')).toBe('(500 16884)');
+  });
+
+  it('files are saved with the project', () => {
+    const e = env();
+    const back = new Environment();
+    loadProject(back, parseProject(serializeProject(e, 'p1', 'test')), 'replace');
+    expect(back.files.get('voice.txt')?.data).toBe(SPEAR);
+  });
+});
+
+describe('rules, wilhelmus and communities', () => {
+  it('the default wilhelmus is the toolbox transcription of 62 notes', () => {
+    const env = new Environment();
+    show(env, '(fill-template structured-section w 150 wilhelmus)');
+    const s = sectionOf(env, 'w');
+    expect(s.notes.length).toBe(62);
+    expect(s.notes.slice(0, 4).map((n) => n.pitch)).toEqual([62, 67, 67, 69]);
+    show(env, '(fill-template note-section ws 150 62 (random-choice wilhelmus) 0)');
+    expect(sectionOf(env, 'ws').notes.length).toBe(62);
+  });
+
+  it('rewrite expands rules (words with :reality nil, notes as a sequence)', () => {
+    const env = new Environment();
+    show(env, "(fill-template rule-stockpile g s -> (collect-things n v n) n -> (random-choice '(ann bob)) v -> sees)");
+    expect(show(env, "(rewrite 's g :reality nil)")).toMatch(/^\((ann|bob) sees (ann|bob)\)$/);
+    show(env, "(fill-template rule-stockpile r m -> (x y x) x -> (a-note 1 60 mf 1) y -> (a-note 2 62 mf 1))");
+    show(env, "(fill-template structured-section rs 100 (rewrite 'm r :sequence t))");
+    expect(sectionOf(env, 'rs').notes.map((n) => n.start)).toEqual([0, 100, 300]);
+  });
+
+  it('a community plays its members together; generate-community varies a section', () => {
+    const env = new Environment();
+    show(env, "(fill-template data-section ca 100 2 1 '(60 62) mf 1)");
+    show(env, "(fill-template data-section cb 100 2 1 '(70 72) mf 2)");
+    show(env, '(fill-template community com ca cb)');
+    const c = sectionOf(env, 'com');
+    expect(c.members).toEqual(['ca', 'cb']);
+    expect(c.notes.length).toBe(4);
+    show(env, "(fill-template generate-stockpile p1 4 (random-value c3 c5))");
+    show(env, '(fill-template data-section s1 100 4 1 p1 mf 1)');
+    show(env, '(fill-template generate-community gc 3 (remake&vary p1 s1))');
+    expect(sectionOf(env, 'gc').notes.length).toBe(12);
+  });
+});

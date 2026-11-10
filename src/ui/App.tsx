@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AcError, Ctx, Environment, editSection, evalAll, importMidi, formatError, makeObject, print, removeObject, Rng, specifyObject, applyScheme,
   isSectionType, isSectionRecord, lookupFn, signature, type ControllerOutput, type ObjectMode, type ObjectRecord, type ObjectType,
-  type SchemeOutput, type SectionOutput, type Value, isStreamType, streamRunner, noteName,
+  type SchemeOutput, type SectionOutput, type Value, isStreamType, streamRunner, noteName, NeedFile,
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
 import { allNotesOff, Player, type MidiOut } from '../io/player.js';
 import { StreamPlayer } from '../io/streamplayer.js';
 import { LivePanel } from './components/LivePanel.js';
-import { openBinaryFile } from './files.js';
+import { openBinaryFile, pickProjectFile, withFileName } from './files.js';
+import { wavBytes, type SoundOutput } from '../engine/lib/rules.js';
 import { instrumentLabel, instrumentNames, SOUNDFONT_ID, SOUNDFONT_NAME, soundfontOut } from '../io/soundfont.js';
 import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, savedPort, savePort, type PortInfo } from '../io/webmidi.js';
 import { ExprField } from './components/ExprField.js';
@@ -209,6 +210,18 @@ const SINGLE_FIELDS: Partial<Record<ObjectType, Field[]>> = {
     { key: 'number', label: 'Number', multiline: false, hint: 'how many copies play together (each with its own random values)' },
     { key: 'stream', label: 'Stream', multiline: false, hint: 'the stream to copy' },
   ],
+  'rule-stockpile': [{ key: 'rules', label: 'Rules', multiline: true, hint: "one rule a line: name -> replacement. A list is rewritten element by element; a call such as (random-choice '(a b)) or (produce 8 ...) is made afresh each time. Use with (rewrite 'start rules)" }],
+  community: [{ key: 'objects', label: 'Objects', multiline: false, hint: 'the sections (or communities) of the community; they play together' }],
+  'generate-community': [
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many members' },
+    { key: 'expression', label: 'Expression', multiline: true, hint: 'gives a section each time, e.g. (remake&vary pitch1 rhythm1 s1)' },
+  ],
+  'sound-file': [
+    { key: 'expression', label: 'Expression', multiline: true, hint: 'one sample value each time (16-bit: -32768 to 32767), e.g. (sine (freq->samples 440) -10000 10000)' },
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many samples, e.g. (seconds->samples 2)' },
+    { key: 'minimum', label: 'Minimum', multiline: false, hint: 'for a shape or mask: the lowest sample value (default -32767); generators and lists are written as they are' },
+    { key: 'maximum', label: 'Maximum', multiline: false, hint: 'for a shape or mask: the highest sample value (default 32767)' },
+  ],
   'structured-section': [
     { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per rhythm unit, e.g. 200' },
     { key: 'structure', label: 'Structure', multiline: true, hint: '(in-sequence (a-note 1 60 mf 1) (a-rest 3) (in-parallel (a-note 2 c3 mf 1) (a-note 1 c#3 f 2))), or wilhelmus' },
@@ -259,6 +272,10 @@ const MORE_TYPES: { type: ObjectType; label: string }[] = [
   { type: 'density-curve-section', label: 'Density curve section' },
   { type: 'note-section', label: 'Note section' },
   { type: 'structured-section', label: 'Structured section' },
+  { type: 'community', label: 'Community' },
+  { type: 'generate-community', label: 'Generate community' },
+  { type: 'rule-stockpile', label: 'Rule stockpile (grammar)' },
+  { type: 'sound-file', label: 'Sound file (from numbers)' },
   { type: 'data-stream', label: 'Data stream' },
   { type: 'note-stream', label: 'Note stream' },
   { type: 'controller-stream', label: 'Controller stream' },
@@ -293,6 +310,7 @@ const BADGE: Record<ObjectType, string> = {
   'program-change': 'program', 'program-data': 'program data', 'program-density': 'program density',
   'data-stream': 'stream', 'note-stream': 'note stream', 'controller-stream': 'cc stream', 'program-stream': 'program stream',
   'parallel-stream': 'par. stream', 'generate-parallel-stream': 'gen. stream',
+  'rule-stockpile': 'rules', community: 'community', 'generate-community': 'gen. community', 'sound-file': 'sound',
 };
 
 /** Points of a made shape or mask, or undefined for other objects. */
@@ -314,6 +332,9 @@ function madeSummary(r: ObjectRecord): string {
   if (r.type === 'controller') return `restarted (${(out as ControllerOutput).history.length} values given so far)`;
   if (r.type === 'code') { const f = (out as { functions: string[] }).functions; return `${f.length} function${f.length === 1 ? '' : 's'}: ${f.join(', ')}`; }
   if (r.type === 'scheme') return `${(out as SchemeOutput).objects.length} objects; Apply scheme makes them in order`;
+  if (r.type === 'rule-stockpile') return `${(out as { rules: unknown[] }).rules.length} rules; use with (rewrite 'name ${r.name})`;
+  if (r.type === 'sound-file') { const so = (out as { sound: { rate: number; samples: number[] } }).sound; return `${so.samples.length} samples, ${(so.samples.length / so.rate).toFixed(2)} s`; }
+  if ((out as { stream?: string }).stream) return 'a stream: Play runs it until Stop';
   const o = out as { values?: unknown[]; points?: number[]; top?: number[] };
   if (o.points) return `${o.points.length} points`;
   if (o.top) return `${o.top.length} points per line`;
@@ -510,6 +531,10 @@ export function App() {
       'program-stream': { clock: '2000', rhythm: '1', program: '(rv 1 8)', channel: '1' },
       'parallel-stream': { streams: [...env.records.values()].filter((r) => r.type.endsWith('stream')).slice(0, 2).map((r) => r.name).join(' ') || 'testing' },
       'generate-parallel-stream': { number: '3', stream: [...env.records.values()].find((r) => r.type === 'data-stream')?.name ?? 'testing' },
+      'rule-stockpile': { rules: "melody -> (phrase1 phrase2 phrase1)\nphrase1 -> (produce 8 (random-choice '(c3 d3 e3 f3 g2 b2 a2)))\nphrase2 -> (produce 8 (random-choice '(f4 f#4 g4 a4 a#4 b4 c5)))" },
+      community: { objects: two },
+      'generate-community': { number: '4', expression: `(remake&vary ${secs[0] ?? 'section1'})` },
+      'sound-file': { expression: '(sine (freq->samples 440) -10000 10000)', number: '(seconds->samples 2)', minimum: '', maximum: '' },
       'controller-value': { value: '0', controller: '10', channel: '1' },
       'controller-data': { clock: '100', number: '100', rhythm: '1', value: '(convert sine-shape (from-number) 0 127)', controller: '7', channel: '1', reset: '' },
       'controller-density': { time: '30', number: '100', attack: '(random-value 0.0 100)', value: '(random-value 0 127)', controller: '7', channel: '1', reset: '' },
@@ -529,6 +554,21 @@ export function App() {
     setDraft(d);
     setErr(null);
     setNotice('New object: edit the fields, then Make.');
+  };
+
+  /**
+   * A tool asked for a file: let the user choose it, keep it with the project, and
+   * return the expression with the file's name written in (undefined if cancelled).
+   */
+  const supplyFile = async (e: NeedFile, text: string): Promise<string | undefined> => {
+    setNotice(`${e.fn} needs a file: choose it.`);
+    const f = await pickProjectFile(e.accept, e.wanted);
+    if (!f) { setNotice('No file chosen.'); return undefined; }
+    env.files.set(f.name.toLowerCase(), f);
+    env.lastFiles.set(e.fn, f.name);
+    changed();
+    setNotice(`${f.name} is now one of the project's files.`);
+    return e.wanted ? text : withFileName(text, e.fn, f.name);
   };
 
   const make = (useSeed: boolean, patch?: { key: string; value: string }) => {
@@ -554,10 +594,22 @@ export function App() {
       setDraft(structuredClone(made));
       changed();
     } catch (e) {
+      if (e instanceof NeedFile && e.field) {
+        const field = e.field;
+        void supplyFile(e, draftNow.input[field] ?? '').then((text) => {
+          if (text === undefined) return;
+          const next = { ...draftNow, input: { ...draftNow.input, [field]: text } };
+          setDraft(next);
+          setTimeout(() => makeRef.current(useSeed, { key: field, value: text }), 0);
+        });
+        return;
+      }
       setErr({ field: e instanceof AcError ? e.field : undefined, message: formatError(e, e instanceof AcError && e.field ? draftNow.input[e.field] : undefined) });
       setNotice('');
     }
   };
+  const makeRef = useRef(make);
+  makeRef.current = make;
 
   /** Save the input without making (top-down work; make later, e.g. with a scheme). */
   const specify = () => {
@@ -718,6 +770,20 @@ export function App() {
     setPlaying(true);
   };
 
+  /** A sound file made from numbers, played through the browser. */
+  const playSound = (r: ObjectRecord) => {
+    const so = (r.output as unknown as SoundOutput).sound;
+    const ac = new AudioContext();
+    const buf = ac.createBuffer(1, so.samples.length, so.rate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < so.samples.length; i++) ch[i] = so.samples[i] / 32768;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.connect(ac.destination);
+    src.onended = () => void ac.close();
+    src.start();
+  };
+
   /** Play a stream until Stop: steps are asked for just ahead of time. */
   const playStream = async (name: string) => {
     const out = outFor(portId);
@@ -797,23 +863,32 @@ export function App() {
     if (!text) return;
     try {
       const ctx = new Ctx(env);
+      ctx.interactive = true;
       const v = evalAll(text, ctx);
       if (isHelp(v)) openHelp(v.name);
       const ef = effectOf(v);
       if (ef) runEffect(ef);
       setReplLog((l) => [...l.slice(-49), { input: text, out: describeResult(v, ctx), plot: plotValues(text, v) }]);
     } catch (e) {
+      if (e instanceof NeedFile) {
+        void supplyFile(e, text).then((t) => { if (t !== undefined) runReplRef.current(t); });
+        setReplText('');
+        return;
+      }
       setReplLog((l) => [...l.slice(-49), { input: text, out: formatError(e, text), error: true }]);
     }
     setReplText('');
     bump();
-  };
+  };  const runReplRef = useRef(runRepl);
+  runReplRef.current = runRepl;
+
 
   /** Run a help example in the open project; objects it makes appear in the list. */
   const runExample = (expr: string): { out: string; error?: boolean; plot?: number[][] } => {
     const before = env.records.size;
     try {
       const ctx = new Ctx(env);
+      ctx.interactive = true;
       const v = evalAll(expr, ctx);
       if (isHelp(v)) { openHelp(v.name); return { out: `Help: ${v.name}` }; }
       const ef = effectOf(v);
@@ -822,6 +897,10 @@ export function App() {
       if (env.records.size !== before || /fill-template/.test(expr)) changed(); else bump();
       return { out, plot: plotValues(expr, v) };
     } catch (e) {
+      if (e instanceof NeedFile) {
+        void supplyFile(e, expr);
+        return { out: `Choose the file for ${e.fn}; then press Run again (the file is kept with the project).` };
+      }
       return { out: formatError(e, expr), error: true };
     }
   };
@@ -1115,7 +1194,14 @@ export function App() {
 
       <section className="roll-panel" aria-label="Piano roll and playback">
         <div className="transport">
-          {isStream && record ? (
+          {record?.type === 'sound-file' && record.output ? (
+            <>
+              <button className="primary" onClick={() => playSound(record)}>Play sound</button>
+              <button onClick={() => { const so = (record.output as unknown as SoundOutput).sound; const b = wavBytes(so); const url = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); Object.assign(document.createElement('a'), { href: url, download: `${record.name}.wav` }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>Save .wav</button>
+              <p className="info">{record.name}: {madeSummary(record)} at {(record.output as unknown as SoundOutput).sound.rate} Hz, 16-bit mono</p>
+              <span className="spacer" />
+            </>
+          ) : isStream && record ? (
             <>
               {playing
                 ? <button className="primary" onClick={stop} title="Stop: Alt-P or Esc">Stop</button>

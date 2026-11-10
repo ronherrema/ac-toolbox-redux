@@ -18,6 +18,8 @@ export interface ProjectFile {
   savedAt: string;
   prefs: Prefs;
   records: ObjectRecord[];
+  /** files the objects read (read-text-file, read-spectrum-file, ...) */
+  files?: { name: string; encoding: 'text' | 'base64'; data: string }[];
 }
 
 const TYPES: ObjectType[] = Object.keys(OBJECT_FIELDS) as ObjectType[];
@@ -31,6 +33,7 @@ export function serializeProject(env: Environment, name: string, app: string, on
   const file: ProjectFile = {
     format: PROJECT_FORMAT, version: PROJECT_VERSION, app, name,
     savedAt: new Date().toISOString(), prefs: env.prefs, records,
+    ...(env.files.size ? { files: [...env.files.values()] } : {}),
   };
   return JSON.stringify(file, null, 1);
 }
@@ -60,6 +63,7 @@ export function parseProject(text: string): ProjectFile {
   return {
     format: PROJECT_FORMAT, version: f.version, app: String(f.app ?? ''), name: String(f.name ?? 'untitled'),
     savedAt: String(f.savedAt ?? ''), prefs: f.prefs ?? { middleC: 4 }, records: f.records,
+    files: Array.isArray(f.files) ? f.files.filter((x) => x && typeof x.name === 'string' && typeof x.data === 'string') : undefined,
   };
 }
 
@@ -72,9 +76,11 @@ export interface LoadResult { added: string[]; replaced: string[] }
 export function loadProject(env: Environment, file: ProjectFile, mode: 'replace' | 'merge'): LoadResult {
   if (mode === 'replace') {
     env.records.clear();
-    env.globals.clear();
+    for (const k of [...env.globals.keys()]) if (k !== 'pi' && k !== '*history-length-limit*') env.globals.delete(k);
     env.prefs = { ...env.prefs, ...file.prefs };
+    env.files.clear();
   }
+  for (const f of file.files ?? []) env.files.set(f.name.toLowerCase(), { ...f });
   const added: string[] = [], replaced: string[] = [];
   for (const r of file.records) {
     const k = r.name.toLowerCase();

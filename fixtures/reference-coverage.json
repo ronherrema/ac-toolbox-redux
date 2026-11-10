@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 2087,
- "pending": 278,
- "needsObjects": 70,
+ "ok": 2128,
+ "pending": 140,
+ "needsObjects": 167,
  "errors": 0,
  "mostWanted": [
   [
@@ -14,58 +14,6 @@
    30
   ],
   [
-   "spectrum->window",
-   22
-  ],
-  [
-   "read-spectrum-file",
-   20
-  ],
-  [
-   "spectrum->chord",
-   17
-  ],
-  [
-   "map-tracks",
-   13
-  ],
-  [
-   "spectrum->pitch",
-   12
-  ],
-  [
-   "fill-template:write-sf",
-   11
-  ],
-  [
-   "read-tracks-file",
-   11
-  ],
-  [
-   "rewrite",
-   6
-  ],
-  [
-   "spectrum->mirror",
-   6
-  ],
-  [
-   "peaks?",
-   5
-  ],
-  [
-   "fill-template:rule-stockpile",
-   5
-  ],
-  [
-   "spectrum->freq",
-   5
-  ],
-  [
-   "spectrum->structure",
-   5
-  ],
-  [
    "fill-template:generate-sequential-score-object",
    4
   ],
@@ -75,18 +23,6 @@
   ],
   [
    "fill-template:generate-parallel-osc-score-object",
-   4
-  ],
-  [
-   "limit-spectrum",
-   4
-  ],
-  [
-   "load-sound-file",
-   4
-  ],
-  [
-   "pitch-track",
    4
   ],
   [
@@ -106,28 +42,8 @@
    3
   ],
   [
-   "read-text-file",
-   3
-  ],
-  [
-   "tracks?",
-   3
-  ],
-  [
    "fill-template:generate-sequential-osc-score-object",
    3
-  ],
-  [
-   "spectrum->amp",
-   3
-  ],
-  [
-   "spectrum->range",
-   3
-  ],
-  [
-   "act-choose-file-dialog",
-   2
   ],
   [
    "my-generator",
@@ -174,15 +90,23 @@
    2
   ],
   [
-   "act-choose-directory-dialog",
-   1
+   "first-half-a",
+   2
+  ],
+  [
+   "first-half-b",
+   2
+  ],
+  [
+   "first-half-a1",
+   2
+  ],
+  [
+   "n2",
+   2
   ],
   [
    "fill-template:osc-score-bunch",
-   1
-  ],
-  [
-   "fill-template:generate-community",
    1
   ],
   [
@@ -192,7 +116,196 @@
   [
    "replace-csd-options",
    1
+  ],
+  [
+   "phrase1",
+   1
+  ],
+  [
+   "a",
+   1
+  ],
+  [
+   "n1",
+   1
+  ],
+  [
+   "n8",
+   1
+  ],
+  [
+   "n12",
+   1
   ]
  ],
- "errorsDetail": []
+ "errorsDetail": [],
+ "needsDetail": [
+  "act-choose-file-dialog#1: needs a file: act-choose-file-dialog: act-choose-file-dialog needs a file: choose one (line 1, col 15)",
+  "act-choose-file-dialog#2: needs a file: act-choose-file-dialog: act-choose-file-dialog needs a file: choose one (line 1, col 15)",
+  "adjust-internal-representation#1: adjust-internal-representation: Unknown name s1 — did you mean sc? (line 1, col 33)",
+  "adjust-internal-representation#2: show-text: Unknown name s1 — did you mean sc? (line 1, col 12)",
+  "controller-filter#1: fill-template: Unknown name cont1 (line 1, col 1)",
+  "controller-transform#1: fill-template: Unknown name midi1 (line 1, col 1)",
+  "create-sequence#1: random-choice: Unknown name s1 — did you mean sc? (line 2, col 23)",
+  "find-range#8: find-range: Unknown name section1 (line 1, col 26)",
+  "find-range#9: find-range: Unknown name section1 (line 1, col 26)",
+  "follow#1: fill-template: Unknown name section1 (line 1, col 1)",
+  "follow#2: fill-template: Unknown name section1 (line 1, col 1)",
+  "follow#3: fill-template: Unknown name section1 (line 1, col 1)",
+  "get-rhythmic-unit#1: get-rhythmic-unit: Unknown name s1 — did you mean sc? (line 1, col 34)",
+  "#help windows#8: show-info: Unknown name s1 — did you mean sc? (line 1, col 12)",
+  "#help windows#9: show-text: Unknown name s1 — did you mean sc? (line 1, col 12)",
+  "in-parallel#3: in-parallel: Unknown name s1 — did you mean sc? (line 1, col 14)",
+  "limit-spectrum#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "limit-spectrum#2: spectrum->window: Unknown name original (line 1, col 19)",
+  "limit-spectrum#3: limit-spectrum: Unknown name original (line 1, col 17)",
+  "limit-spectrum#4: spectrum->window: Unknown name limited — did you mean limit? (line 1, col 19)",
+  "limit-spectrum#5: peaks?: Unknown name limited — did you mean limit? (line 1, col 23)",
+  "limit-spectrum#6: limit-spectrum: Unknown name original (line 2, col 31)",
+  "limit-spectrum#7: limit-spectrum: Unknown name original (line 2, col 31)",
+  "limit-spectrum#8: limit-spectrum: Unknown name original (line 2, col 31)",
+  "limit-spectrum#9: spectrum->pitch: Unknown name limited — did you mean limit? (line 1, col 31)",
+  "load-sound-file#1: needs a file: load-sound-file: load-sound-file needs a file: choose one (line 1, col 7)",
+  "load-sound-file#2: needs a file: load-sound-file: load-sound-file needs a file: choose one (line 1, col 7)",
+  "load-sound-file#3: needs a file: load-sound-file: load-sound-file needs a file: choose one (line 1, col 7)",
+  "make#1: convert: Unknown name mask2: no shape, mask or stockpile has that name (line 2, col 16)",
+  "map-text#16: needs a file: read-text-file: read-text-file needs a file: choose one (line 1, col 24)",
+  "map-tracks#2: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 1)",
+  "map-tracks#3: map-tracks: Unknown name voice1 (line 1, col 13)",
+  "map-tracks#4: map-tracks: Unknown name voice1 (line 1, col 13)",
+  "map-tracks#5: map-tracks: Unknown name voice1 (line 1, col 13)",
+  "map-tracks#6: map-tracks: Unknown name voice1 (line 1, col 13)",
+  "map-tracks#7: show-info: Unknown name section5 (line 1, col 12)",
+  "map-tracks#8: map-tracks: Unknown name voice1 (line 1, col 13)",
+  "map-tracks#9: show-info: Unknown name section6 (line 1, col 12)",
+  "map-tracks#10: tracks?: Unknown name voice1 (line 1, col 24)",
+  "#microtones#17: for-example: Unknown name my-stockpile — did you mean get-stockpile? (line 1, col 14)",
+  "#midi objects: filtering#1: fill-template: Unknown name cont1 (line 1, col 1)",
+  "#midi objects: transforming#1: fill-template: Unknown name dense1 (line 1, col 1)",
+  "#midi objects: transforming#6: fill-template: Unknown name data2 (line 1, col 1)",
+  "mingle#6: mingle: Unknown name section1 (line 1, col 9)",
+  "note-pass-filter#1: fill-template: Unknown name section1 (line 1, col 1)",
+  "pass-stockpile-filter#1: fill-template: Unknown name section1 (line 1, col 1)",
+  "peaks?#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "peaks?#2: peaks?: Unknown name spectrum1 (line 1, col 23)",
+  "pitch-class-filter#1: fill-template: Unknown name section1 (line 1, col 1)",
+  "pitch-track#1: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 1)",
+  "pitch-track#2: pitch-track: Unknown name voice1 (line 1, col 20)",
+  "pitch-track#3: pitch-track: Unknown name voice1 (line 1, col 20)",
+  "pitch-track#4: pitch-track: Unknown name voice1 (line 1, col 14)",
+  "pitch-track#5: get-length: Unknown name track-data1 (line 1, col 13)",
+  "pitch-track#6: random-choice: Unknown name track-data1 (line 1, col 16)",
+  "pitch-track#7: pitch-track: Unknown name voice1 (line 1, col 14)",
+  "pitch-track#8: get-length: Unknown name track-data2 (line 1, col 13)",
+  "pitch-track#9: random-choice: Unknown name track-data2 (line 1, col 16)",
+  "program-filter#1: fill-template: Unknown name prog1 (line 1, col 1)",
+  "program-transform#1: fill-template: Unknown name midi1 (line 1, col 1)",
+  "read-spectrum-file#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "read-spectrum-file#2: plot: Unknown name spectrum1 (line 1, col 7)",
+  "read-spectrum-file#3: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "read-spectrum-file#4: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 19)",
+  "read-spectrum-file#5: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 19)",
+  "read-spectrum-file#6: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "read-spectrum-file#7: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "read-spectrum-file#9: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 19)",
+  "read-spectrum-file#10: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 2, col 14)",
+  "read-text-file#1: needs a file: read-text-file: read-text-file needs a file: choose one (line 1, col 14)",
+  "read-text-file#2: needs a file: read-text-file: junk.txt is not among the project's files: choose it (line 2, col 8)",
+  "read-tracks-file#1: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 1)",
+  "read-tracks-file#2: plot: Unknown name voice1 (line 1, col 7)",
+  "read-tracks-file#3: map-tracks: Unknown name voice1 (line 1, col 13)",
+  "read-tracks-file#4: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 13)",
+  "read-tracks-file#5: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 13)",
+  "read-tracks-file#6: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 13)",
+  "read-tracks-file#7: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 13)",
+  "read-tracks-file#8: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 13)",
+  "reject-pitch-class-filter#1: fill-template: Unknown name section1 (line 1, col 1)",
+  "reject-stockpile-filter#1: fill-template: Unknown name section1 (line 1, col 1)",
+  "repetition-filter#1: fill-template: Unknown name section1 (line 1, col 1)",
+  "rewrite#6: rewrite: Unknown name simple-rules1 (line 1, col 18)",
+  "rewrite#7: get-length: Unknown name pitch1 (line 1, col 13)",
+  "rewrite#9: rewrite: Unknown name wilhelmus-rules (line 1, col 21)",
+  "rewrite#11: rewrite: Unknown name confused-wil (line 1, col 21)",
+  "scale-tempo#1: show-info: Unknown name section1 (line 1, col 12)",
+  "scale-tempo#2: show-info: Unknown name section2 (line 1, col 12)",
+  "scale-tempo#3: fill-template: Unknown name section1 (line 1, col 1)",
+  "scale-tempo#4: fill-template: Unknown name section1 (line 1, col 1)",
+  "scale-tempo#5: show-info: Unknown name controller-data1 — did you mean controller-filter? (line 1, col 12)",
+  "scale-tempo#6: fill-template: Unknown name controller-data1 — did you mean controller-filter? (line 1, col 1)",
+  "show-info#1: show-info: Unknown name s1 — did you mean sc? (line 1, col 12)",
+  "simplify-chords#1: simplify-chords: Unknown name section1 (line 1, col 18)",
+  "slice#2: slice: Unknown name data-section1 (line 2, col 28)",
+  "spectrum->amp#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "spectrum->amp#2: spectrum->amp: Unknown name spectrum1 (line 1, col 29)",
+  "spectrum->amp#3: spectrum->amp: Unknown name spectrum1 (line 1, col 29)",
+  "spectrum->amp#4: spectrum->amp: Unknown name spectrum1 (line 1, col 29)",
+  "spectrum->chord#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "spectrum->chord#2: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "spectrum->chord#3: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#4: spectrum->chord: Unknown name spectrum1 (line 1, col 18)",
+  "spectrum->chord#5: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#6: spectrum->chord: Unknown name spectrum1 (line 1, col 18)",
+  "spectrum->chord#7: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#8: spectrum->chord: Unknown name spectrum1 (line 1, col 18)",
+  "spectrum->chord#9: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#10: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#11: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#12: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#13: spectrum->chord: Unknown name spectrum1 (line 1, col 18)",
+  "spectrum->chord#14: spectrum->chord: Unknown name spectrum1 (line 2, col 47)",
+  "spectrum->chord#15: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#16: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#17: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#18: spectrum->chord: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->chord#19: spectrum->chord: Unknown name spectrum1 (line 1, col 18)",
+  "spectrum->chord#20: peaks?: Unknown name spectrum1 (line 1, col 23)",
+  "spectrum->freq#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "spectrum->freq#2: spectrum->freq: Unknown name spectrum1 (line 1, col 30)",
+  "spectrum->freq#3: spectrum->freq: Unknown name spectrum1 (line 1, col 30)",
+  "spectrum->freq#4: spectrum->freq: Unknown name spectrum1 (line 1, col 30)",
+  "spectrum->freq#5: spectrum->freq: Unknown name spectrum1 (line 1, col 30)",
+  "spectrum->freq#6: spectrum->freq: Unknown name spectrum1 (line 1, col 30)",
+  "spectrum->mirror#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "spectrum->mirror#2: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "spectrum->mirror#3: spectrum->mirror: Unknown name spectrum1 (line 1, col 24)",
+  "spectrum->mirror#4: spectrum->pitch: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->mirror#5: spectrum->pitch: Unknown name spectrum2 (line 1, col 31)",
+  "spectrum->mirror#6: spectrum->mirror: Unknown name spectrum1 (line 1, col 43)",
+  "spectrum->mirror#7: spectrum->mirror: Unknown name spectrum1 (line 1, col 43)",
+  "spectrum->mirror#8: spectrum->mirror: Unknown name spectrum1 (line 1, col 42)",
+  "spectrum->mirror#9: spectrum->range: Unknown name spectrum1 (line 1, col 32)",
+  "spectrum->mirror#10: spectrum->mirror: Unknown name spectrum1 (line 1, col 43)",
+  "spectrum->mirror#11: spectrum->mirror: Unknown name spectrum1 (line 1, col 46)",
+  "spectrum->pitch#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "spectrum->pitch#2: spectrum->pitch: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->pitch#3: spectrum->pitch: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->pitch#4: spectrum->pitch: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->pitch#5: spectrum->pitch: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->pitch#6: spectrum->pitch: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->pitch#7: peaks?: Unknown name spectrum1 (line 1, col 23)",
+  "spectrum->pitch#8: spectrum->pitch: Unknown name spectrum1 (line 1, col 31)",
+  "spectrum->pitch#9: spectrum->pitch: Unknown name spectrum1 (line 1, col 24)",
+  "spectrum->pitch#10: spectrum->pitch: Unknown name spectrum1 (line 1, col 24)",
+  "spectrum->pitch#11: spectrum->pitch: Unknown name spectrum1 (line 1, col 33)",
+  "spectrum->range#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 2, col 32)",
+  "spectrum->range#2: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 2, col 32)",
+  "spectrum->structure#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "spectrum->structure#2: spectrum->structure: Unknown name spectrum1 (line 1, col 28)",
+  "spectrum->structure#3: spectrum->structure: Unknown name spectrum1 (line 1, col 22)",
+  "spectrum->structure#4: spectrum->structure: Unknown name spectrum1 (line 1, col 22)",
+  "spectrum->structure#5: spectrum->structure: Unknown name spectrum1 (line 1, col 22)",
+  "spectrum->structure#6: spectrum->structure: Unknown name spectrum1 (line 1, col 35)",
+  "spectrum->window#1: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "spectrum->window#2: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "spectrum->window#3: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "spectrum->window#4: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "spectrum->window#5: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "spectrum->window#6: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "spectrum->window#7: spectrum->window: Unknown name spectrum1 (line 1, col 19)",
+  "tracks?#1: needs a file: read-tracks-file: read-tracks-file needs a file: choose one (line 1, col 1)",
+  "tracks?#2: tracks?: Unknown name bassoon (line 1, col 24)",
+  "tracks?#3: needs a file: read-spectrum-file: read-spectrum-file needs a file: choose one (line 1, col 1)",
+  "tracks?#4: tracks?: Unknown name bspectrum (line 1, col 24)",
+  "#writing sound files#2: needs a file: load-sound-file: load-sound-file needs a file: choose one (line 1, col 7)"
+ ]
 }
