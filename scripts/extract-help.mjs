@@ -6,7 +6,7 @@ const src = readFileSync(new URL('../reference/function-reference.txt', import.m
 const lines = src.split('\n').map((l) => l.replace(/\s+$/, ''));
 
 // A parameter list: words, &optional/&key/&rest, (key default) groups and "...".
-const SIG = /^\(([^\s()'#"]+)((?:\s+(?:&?[a-z][\w*\-/>.]*|\([a-z][\w\-]*\s+[^\s()]+\)|\.\.\.))*)\)$/i;
+const SIG = /^\(([^\s()'#"]+)((?:\s+(?:&?[a-z][\w*\-/>.]*|\([a-z][\w\-]*\s+[^\s()]+\)|\(&key [a-z][\w\-\s]*\)|\.\.\.))*)\)$/i;
 const TOPIC = /^[a-z#][a-z0-9 :&>/'\-]+$/;
 
 /** Read one balanced form starting at text[i] (skipping strings). Returns end index. */
@@ -62,7 +62,8 @@ for (let i = 0; i < lines.length; i++) {
       const ls = expr.split('\n');
       const ind = Math.min(...ls.slice(1).filter((x) => x.trim()).map((x) => x.match(/^ */)[0].length), 99);
       const tidy = [ls[0], ...ls.slice(1).map((x) => x.slice(Math.min(ind, x.match(/^ */)[0].length)))].join('\n').trim();
-      cur.examples.push({ n: Number(m[1]), expr: tidy });
+      // Lines like "EXAMPLE 3 creates ..." describe an example rather than give one.
+      if (/^[('#]/.test(tidy)) cur.examples.push({ n: Number(m[1]), expr: tidy });
     }
     i = k - 1;
     continue;

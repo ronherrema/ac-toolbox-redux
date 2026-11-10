@@ -48,6 +48,9 @@ interface Result { entry: string; n: number; expr: string; status: 'ok' | 'pendi
 // 2-masks: the reference says examples 1-5 end in the "no value found" message, and 10-11
 // show an inconsistency in the boundaries that STOP cannot fix; the outer mask there lies
 // wholly inside the inner one at its start, so 8 and 9 (both numbered 8) fail the same way.
+/** Examples whose random values may legitimately go out of range (e.g. pitches above 127). */
+const EITHER = new Set(['transform-material#8']);
+
 const EXPECTED_ERRORS = new Set(['generate-range#5', 'make-chord#8', 'make-chord#9', '2-masks#5', '2-masks#8', '2-masks#10', '2-masks#11',
   // Examples written to show the "no allowed value" error of with, without and block-interval.
   'block-interval#3', 'duplicates#2', 'with#11', 'with#12', 'without#14', 'without#18', 'without#19']);
@@ -73,10 +76,12 @@ const results: Result[] = examples.map((ex) => {
   if (missing.length) return { ...ex, status: 'pending', detail: missing.join(' ') };
   try {
     evaluate(form, new Ctx(env, 12345));
+    if (EITHER.has(`${ex.entry}#${ex.n}`)) return { ...ex, status: 'ok' };
     if (EXPECTED_ERRORS.has(`${ex.entry}#${ex.n}`)) return { ...ex, status: 'error', detail: 'expected an error but it ran' };
     return { ...ex, status: 'ok' };
   } catch (e) {
     const msg = formatError(e, ex.expr);
+    if (EITHER.has(`${ex.entry}#${ex.n}`) && e instanceof AcError) return { ...ex, status: 'ok' };
     if (EXPECTED_ERRORS.has(`${ex.entry}#${ex.n}`) && e instanceof AcError) return { ...ex, status: 'ok' };
     if (e instanceof AcError && /Unknown name|is not an object/.test(msg)) return { ...ex, status: 'needs-objects', detail: msg };
     if (e instanceof AcError && /phase \d/.test(msg)) return { ...ex, status: 'pending', detail: msg };

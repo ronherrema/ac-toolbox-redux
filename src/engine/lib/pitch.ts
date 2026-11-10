@@ -1,7 +1,9 @@
 import { define } from '../define.js';
 import { AcError } from '../errors.js';
 import { closure, needSequence, toNum, toSource } from '../source.js';
-import { type Value, list, num } from '../values.js';
+import { type Value, int, list, num } from '../values.js';
+import { apply } from '../eval.js';
+import { applyValue, toTransformer, type Transformer } from '../transform.js';
 import { once, pull } from './util.js';
 
 /** Scale generators: START, then repeatedly add the next interval of the pattern. */
@@ -64,24 +66,26 @@ define({
 define({
   name: 'transform-material', kind: 'generator', family: 'pitch',
   params: ['material', 'produce-intervals'], keys: { transformer: undefined },
-  summary: 'Plays through MATERIAL transposed by one interval, then again by the next interval, and so on.',
+  summary: 'Plays through MATERIAL transformed by one value (by default transposed), then by the next value, and so on.',
   impl: (a) => {
     const mat = needSequence(a.material!, 'transform-material material');
-    if (a.transformer && a.transformer.t !== 'nil') {
-      throw new AcError('Custom :transformer arrives with the transformers (phase 5); the default is transposition');
-    }
+    const maker = a.transformer && a.transformer.t !== 'nil' ? a.transformer : undefined;
     const iv = toSource(a['produce-intervals']!);
-    let i = 0, interval = 0, isInt = true;
+    let i = 0, interval: Value = int(0);
+    let tr: Transformer | undefined;
     return closure('transform-material', (c) => {
       if (i === 0) {
-        const n = pull(iv, c, 'interval');
-        interval = n.v; isInt = n.isInt;
+        interval = iv.next(c);
+        // :transformer is a function of one argument that makes a transformer, e.g. #'stretch.
+        tr = maker ? toTransformer(apply(maker, [interval], c), 'transformer') : undefined;
       }
       const x = mat[i];
       i = (i + 1) % mat.length;
-      if (x.t === 'list') return list(x.items.map((y) => { const n = toNum(y, c, 'material'); return num(n.v + interval, n.isInt && isInt); }));
+      if (tr) return applyValue(tr, x, { i, n: mat.length }, c);
+      const d = toNum(interval, c, 'interval');
+      if (x.t === 'list') return list(x.items.map((y) => { const n = toNum(y, c, 'material'); return num(n.v + d.v, n.isInt && d.isInt); }));
       const n = toNum(x, c, 'material');
-      return num(n.v + interval, n.isInt && isInt);
+      return num(n.v + d.v, n.isInt && d.isInt);
     });
   },
 });
