@@ -92,7 +92,7 @@ export function print(x: Value): string {
     case 'true': return 't';
     case 'closure': return `#<generator ${x.name}>`;
     case 'fn': return `#<function ${x.name}>`;
-    case 'obj': return `#<${x.kind} ${x.name}>`;
+    case 'obj': return x.kind === 'structure' ? x.name : `#<${x.kind} ${x.name}>`;
   }
 }
 

@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 1970,
- "pending": 412,
- "needsObjects": 53,
+ "ok": 2057,
+ "pending": 313,
+ "needsObjects": 65,
  "errors": 0,
  "mostWanted": [
   [
@@ -10,16 +10,8 @@
    53
   ],
   [
-   "fill-template:structured-section",
-   41
-  ],
-  [
    "fill-template:osc-score-object",
    30
-  ],
-  [
-   "fill-template:note-section",
-   27
   ],
   [
    "spectrum->window",
@@ -38,6 +30,10 @@
    15
   ],
   [
+   "map-tracks",
+   13
+  ],
+  [
    "spectrum->pitch",
    12
   ],
@@ -46,19 +42,11 @@
    11
   ],
   [
-   "a-note",
-   8
+   "read-tracks-file",
+   11
   ],
   [
-   "positive-negative",
-   8
-  ],
-  [
-   "get-stockpile",
-   6
-  ],
-  [
-   "interpolate-chords",
+   "rewrite",
    6
   ],
   [
@@ -70,10 +58,6 @@
    5
   ],
   [
-   "mingle",
-   5
-  ],
-  [
    "fill-template:rule-stockpile",
    5
   ],
@@ -82,11 +66,11 @@
    5
   ],
   [
-   "fill-template:generate-sequential-score-object",
-   4
+   "spectrum->structure",
+   5
   ],
   [
-   "specify-stockpile",
+   "fill-template:generate-sequential-score-object",
    4
   ],
   [
@@ -106,15 +90,7 @@
    4
   ],
   [
-   "read-tracks-file",
-   4
-  ],
-  [
    "pitch-track",
-   4
-  ],
-  [
-   "rewrite",
    4
   ],
   [
@@ -127,10 +103,6 @@
   ],
   [
    "fill-template:data-stream",
-   3
-  ],
-  [
-   "chaotic-notes",
    3
   ],
   [
@@ -164,6 +136,110 @@
   [
    "act-choose-file-dialog",
    2
+  ],
+  [
+   "my-generator",
+   2
+  ],
+  [
+   "my-tool",
+   2
+  ],
+  [
+   "my-transformer",
+   2
+  ],
+  [
+   "bundle",
+   2
+  ],
+  [
+   "message",
+   2
+  ],
+  [
+   "controller-filter",
+   2
+  ],
+  [
+   "controller-transform",
+   2
+  ],
+  [
+   "csound-table-size",
+   2
+  ],
+  [
+   "fill-template:parallel-score-object",
+   2
+  ],
+  [
+   "fill-template:controller-data-object",
+   2
+  ],
+  [
+   "fill-template:controller-density-object",
+   2
+  ],
+  [
+   "program-transform",
+   2
+  ],
+  [
+   "fill-template:program-data-object",
+   2
+  ],
+  [
+   "fill-template:program-density-object",
+   2
+  ],
+  [
+   "osc-frame",
+   2
+  ],
+  [
+   "fill-template:create-parallel-osc-score-object",
+   2
+  ],
+  [
+   "fill-template:create-sequential-osc-score-object",
+   2
+  ],
+  [
+   "render-csd",
+   2
+  ],
+  [
+   "act-choose-directory-dialog",
+   1
+  ],
+  [
+   "fill-template:osc-score-bunch",
+   1
+  ],
+  [
+   "fill-template:make-midi-controller-value-object",
+   1
+  ],
+  [
+   "controller-tranform",
+   1
+  ],
+  [
+   "program-filter",
+   1
+  ],
+  [
+   "fill-template:generate-community",
+   1
+  ],
+  [
+   "render-osc",
+   1
+  ],
+  [
+   "replace-csd-options",
+   1
   ]
  ],
  "errorsDetail": []

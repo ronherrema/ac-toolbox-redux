@@ -58,6 +58,10 @@ const BUILDERS: Record<string, Builder> = {
     name, type: 'density-curve-section',
     input: Object.fromEntries(['time', 'shape', 'minimum', 'maximum', 'unit', 'duration', 'pitch', 'velocity', 'channel'].map((k, i) => [k, text(a[i])])),
   }),
+  // (fill-template note-section name clock number notes delay)
+  'note-section': (name, a) => ({ name, type: 'note-section', input: { clock: text(a[0]), number: text(a[1]), notes: text(a[2]), delay: text(a[3]) } }),
+  // (fill-template structured-section name clock structure)
+  'structured-section': (name, a) => ({ name, type: 'structured-section', input: { clock: text(a[0]), structure: text(a[1]) } }),
   // (fill-template filter new source filter 'parameter leave-gaps)
   filter: (name, a) => ({
     name, type: 'filter',

@@ -105,7 +105,7 @@ writeFileSync(
   JSON.stringify({
     total: results.length, ok: count('ok'), pending: count('pending'),
     needsObjects: count('needs-objects'), errors: count('error'),
-    mostWanted: [...missingFns.entries()].sort((x, y) => y[1] - x[1]).slice(0, 40),
+    mostWanted: [...missingFns.entries()].sort((x, y) => y[1] - x[1]),
     errorsDetail: results.filter((r) => r.status === 'error'),
   }, null, 1),
 );

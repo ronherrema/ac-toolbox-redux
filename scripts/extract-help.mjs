@@ -14,8 +14,8 @@ for (let i = 0; i < raw.length; i++) {
   if ((i === 0 || raw[i - 1].trim() === '') && /^\([a-z0-9][^\s()'#"]*\s/i.test(l) && depth(l) > 0) {
     let joined = l, k = i + 1;
     while (k < raw.length && k <= i + 4 && raw[k].trim() !== '' && depth(joined) > 0) joined += ' ' + raw[k++].trim();
-    if (k > i + 1 && depth(joined) <= 0 && (raw[k] ?? '').trim() === '' && /^\([^()]*(\([^()]*\)[^()]*)*\)\)?$/.test(joined)) {
-      lines.push(joined.replace(/\)\)$/, ')'));
+    if (k > i + 1 && depth(joined) <= 0 && (raw[k] ?? '').trim() === '' && /^\([^()]*(\((?:[^()]|\([^()]*\))*\)[^()]*)*\)\)?$/.test(joined)) {
+      lines.push(depth(joined) < 0 ? joined.replace(/\)\)$/, ')') : joined);
       i = k - 1;
       continue;
     }
@@ -24,7 +24,7 @@ for (let i = 0; i < raw.length; i++) {
 }
 
 // A parameter list: words, &optional/&key/&rest, (key default) groups and "...".
-const SIG = /^\(([^\s()'#"]+)((?:\s+(?:&?[a-z][\w*\-/>.]*|-?\d[\d.]*|\([a-z][\w\-]*\s+[^\s()]+\)|\(&key [a-z][\w\-\s]*\)|\.\.\.))*)\)?$/i;
+const SIG = /^\(([^\s()'#"]+)((?:\s+(?:&?[a-z][\w*\-/>.]*|\d+[a-z]+|-?\d[\d.]*|\([a-z][\w\-]*\s+(?:[^\s()]+|\([^()]*\))\)|\(&key [a-z][\w\-\s]*\)|\.\.\.))*)\s*\)?$/i;
 const TOPIC = /^[a-z#][a-z0-9 :&>/'\-]+$/;
 
 /** Read one balanced form starting at text[i] (skipping strings). Returns end index. */
@@ -58,18 +58,21 @@ for (let i = 0; i < lines.length; i++) {
   // A run of signature lines starts an entry only if a description (capitalised) follows;
   // otherwise it is a list of expressions inside the current entry's text.
   let k2 = i;
-  while (k2 < lines.length && (SIG.test(lines[k2]) || lines[k2].trim() === '')) k2++;
+  while (k2 < lines.length && (SIG.test(lines[k2]) || lines[k2].trim() === '' || lines[k2].trim() === 'or')) k2++;
   const describes = /^[A-Z]/.test(lines[k2] ?? '');
   // The reference is alphabetical, so a signature that sorts before the current entry
   // is an expression quoted inside it.
   const inOrder = !cur || cur.examples.length > 0 || sig?.[1].toLowerCase() >= cur.name || (cur.signatures.length && cur.text.length === 0);
-  if (sig && describes && inOrder && (prevBlank || (cur && cur.signatures.length && cur.text.length === 0))) {
+  const afterOr = i > 1 && lines[i - 1].trim() === 'or' && cur && cur.text.length === 0;
+  const standalone = !prevBlank && nextBlank && sig && /&|\s\S+\s/.test(sig[2] ?? '') && /^(Returns|Makes|Goes|A |This )/.test(lines[k2] ?? '');
+  if (sig && describes && inOrder && (prevBlank || standalone || afterOr || (cur && cur.signatures.length && cur.text.length === 0))) {
     const name = sig[1].toLowerCase();
     // Consecutive signature lines belong to one entry.
     if (!(cur && cur.text.length === 0 && cur.examples.length === 0 && cur.signatures.length)) start(name, 'function');
     cur.signatures.push(l);
     continue;
   }
+  if (l.trim() === 'or' && cur && cur.signatures.length && cur.text.length === 0) continue;
   if (prevBlank && nextBlank && l.length < 60 && TOPIC.test(l) && !/^EXAMPLE/i.test(l)) { start(l.trim(), 'topic'); continue; }
   if (!cur) continue;
   // "EXAMPLE 3: (...)" gives an example; "Example 3 shows ..." is description.

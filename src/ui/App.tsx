@@ -131,6 +131,16 @@ const SINGLE_FIELDS: Partial<Record<ObjectType, Field[]>> = {
     { key: 'code', label: 'Code', multiline: true, hint: '' },
   ],
   imported: [{ key: 'file', label: 'File', multiline: false, hint: 'the MIDI file this section was imported from', kind: 'readonly' }],
+  'note-section': [
+    { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per rhythm unit, e.g. 150' },
+    { key: 'number', label: 'Number', multiline: false, hint: 'how many notes (or structures)' },
+    { key: 'notes', label: 'Notes', multiline: true, hint: "a generator of notes: (make-note-function (rv 1 3) (major c4) mf 1), (random-choice wilhelmus), (transition (derive-transition-table wilhelmus 2))" },
+    { key: 'delay', label: 'Delay', multiline: false, hint: 'seconds of silence before the first note (optional)' },
+  ],
+  'structured-section': [
+    { key: 'clock', label: 'Clock', multiline: false, hint: 'ms per rhythm unit, e.g. 200' },
+    { key: 'structure', label: 'Structure', multiline: true, hint: '(in-sequence (a-note 1 60 mf 1) (a-rest 3) (in-parallel (a-note 2 c3 mf 1) (a-note 1 c#3 f 2))), or wilhelmus' },
+  ],
 };
 
 const CODE_EXAMPLES: Record<string, string> = {
@@ -175,6 +185,8 @@ const MORE_TYPES: { type: ObjectType; label: string }[] = [
   { type: 'derived', label: 'From an expression' },
   { type: 'density-section', label: 'Density section' },
   { type: 'density-curve-section', label: 'Density curve section' },
+  { type: 'note-section', label: 'Note section' },
+  { type: 'structured-section', label: 'Structured section' },
   { type: 'code', label: 'Code (your own functions)' },
 ];
 
@@ -192,6 +204,7 @@ const BADGE: Record<ObjectType, string> = {
   'generate-sequential': 'gen. seq.', 'generate-parallel': 'gen. par.', controller: 'controller', scheme: 'scheme',
   transform: 'transform', filter: 'filter', derived: 'derived',
   'density-section': 'density', 'density-curve-section': 'density curve', code: 'code', imported: 'imported',
+  'note-section': 'notes', 'structured-section': 'structured',
 };
 
 /** Points of a made shape or mask, or undefined for other objects. */
@@ -395,6 +408,8 @@ export function App() {
       'density-section': { time: '20', number: '15', attack: '(attacks (exponential-value 0.0 0.1 100))', duration: '100', pitch: '(rv 40 80)', velocity: 'mf', channel: '1' },
       'density-curve-section': { time: '20', shape: 'expo-shape', minimum: '1', maximum: '20', unit: '1', duration: '(rv 100 200)', pitch: '(walk c3 (rv -5 5) c1 c5)', velocity: '(convert line-shape (from-number) pp ff)', channel: '1' },
       code: { language: 'lisp', code: CODE_EXAMPLES.lisp },
+      'note-section': { clock: '150', number: '20', notes: '(make-note-function (rv 1 3) (major c4) (rv 50 90) 1)', delay: '' },
+      'structured-section': { clock: '200', structure: '(in-sequence (in-parallel (in-sequence (a-note 1 60 mf 1) (a-rest 3) (a-note 1 67 mf 1))\n                          (in-sequence (a-note 2 67 mf 1) (a-note 1 60 mf 1)))\n             (a-note 5 c3 f 1))' },
     };
     const d: Draft = single[type] ? { name, type, input: single[type]! }
       : type === 'data-section'

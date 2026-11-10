@@ -1092,3 +1092,18 @@ define({
     }, () => { i = 0; });
   },
 });
+
+define({
+  name: 'get-input', kind: 'tool', family: 'inspection', params: ['object'],
+  summary: 'The input of a made object, field by field.',
+  impl: (a, ctx) => {
+    const v = a.object!;
+    const name = v.t === 'obj' || v.t === 'sym' ? v.name : '';
+    const rec = ctx.env.records.get(name.toLowerCase());
+    if (!rec) {
+      if (v.t === 'obj' && v.kind === 'shape') return { t: 'str', v: `${name}: a default shape (no input)` };
+      throw new AcError(`get-input needs a made object, got ${print(v)}`);
+    }
+    return list(Object.entries(rec.input).filter(([, x]) => x !== '').map(([k, x]) => list([{ t: 'kw', name: k }, { t: 'str', v: x }] as Value[])));
+  },
+});

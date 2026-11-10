@@ -19,17 +19,19 @@ import { DEFAULT_SHAPE_NAMES, DEFAULT_SHAPE_POINTS, maskObj, shapeObj, type Mask
 import { toNum } from './source.js';
 import { filterSection, filterValues, normParam, transformSection, transformValues, type Param, type TransformFields } from './transform.js';
 import { resolveObject } from './lib/masks.js';
+import { makeNoteSection, makeStructuredSection, sectionEditor, type NoteSectionInput, type StructuredInput } from './sections/structure.js';
 
 export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
   | 'sequential-section' | 'parallel-section' | 'timed-section'
   | 'generate-sequential' | 'generate-parallel'
   | 'controller' | 'scheme'
   | 'transform' | 'filter' | 'derived'
-  | 'density-section' | 'density-curve-section' | 'code' | 'imported';
+  | 'density-section' | 'density-curve-section' | 'code' | 'imported'
+  | 'note-section' | 'structured-section';
 
 /** Object types whose output is a section (notes), playable and exportable. */
 export const SECTION_TYPES: ObjectType[] = [
-  'data-section', 'density-section', 'density-curve-section', 'imported',
+  'data-section', 'density-section', 'density-curve-section', 'imported', 'note-section', 'structured-section',
   'sequential-section', 'parallel-section', 'timed-section', 'generate-sequential', 'generate-parallel',
 ];
 export const isSectionType = (t: ObjectType) => SECTION_TYPES.includes(t);
@@ -64,6 +66,8 @@ export const OBJECT_FIELDS: Record<ObjectType, Partial<Record<ObjectMode | 'defa
   'density-curve-section': { default: ['time', 'shape', 'minimum', 'maximum', 'unit', 'duration', 'pitch', 'velocity', 'channel'] },
   code: { default: ['language', 'code'] },
   imported: { default: ['file'] },
+  'note-section': { default: ['clock', 'number', 'notes', 'delay'] },
+  'structured-section': { default: ['clock', 'structure'] },
 };
 
 export interface CodeOutput { functions: string[] }
@@ -337,6 +341,8 @@ function computeOutput(env: Environment, rec: ObjectRecord, ctx: Ctx): ObjectOut
     case 'derived': return makeDerived(rec, ctx);
     case 'density-section': return makeDensitySection(rec.input as unknown as DensitySectionInput, ctx);
     case 'density-curve-section': return makeDensityCurveSection(rec.input as unknown as DensityCurveInput, ctx);
+    case 'note-section': return makeNoteSection(rec.input as unknown as NoteSectionInput, ctx);
+    case 'structured-section': return makeStructuredSection(rec.input as unknown as StructuredInput, ctx);
     case 'code': return tag('code', () => ({
       functions: runCode((rec.input.language === 'javascript' ? 'javascript' : 'lisp'), rec.input.code ?? '', codeFunctions(env, rec.name), env, ctx),
     }));
@@ -636,3 +642,9 @@ export function republishAll(env: Environment) {
     left = next;
   }
 }
+
+// adjust-internal-representation changes a made section the way the event table does.
+sectionEditor.edit = (env, name, notes) => {
+  if (!env.records.has(name.toLowerCase())) throw new AcError(`${name} is not a made section of the project`);
+  editSection(env, name, notes);
+};

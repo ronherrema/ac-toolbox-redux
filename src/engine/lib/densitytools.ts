@@ -38,18 +38,36 @@ define({
 import type { Ctx } from '../context.js';
 import { interOnsets, numValue } from '../transform.js';
 import { needSequence } from '../source.js';
+import { apply } from '../eval.js';
+import { isStructure, NOTE_SELECTORS, nsValue, sectionToNS, type NS } from '../sections/structure.js';
 import type { SectionOutput } from '../sections/types.js';
 import { type FnV, type Value } from '../values.js';
 import { sameValue, tableObj, type Table } from './selection.js';
 
 /** Selectors for DERIVE-TRANSITION-TABLE's :key on sections. */
-const KEYS = ['note-pitch', 'note-velocity', 'note-rhythm', 'note-duration', 'chord-pitch'] as const;
+const KEYS = ['note-pitch', 'note-velocity', 'note-rhythm', 'note-duration', 'chord-pitch', 'chord-note', 'get-element'] as const;
 for (const k of KEYS) {
   define({
     name: k, kind: 'tool', family: 'lists', params: ['note'],
-    summary: `With derive-transition-table :key #'${k}, makes the table from the ${k === 'chord-pitch' ? 'pitches starting together (as chords)' : k.slice(5) + 's'} of a section.`,
-    impl: (a) => a.note!,
+    summary: k === 'get-element' ? 'The element itself (the default key of derive-transition-table: notes of a section or structure).'
+      : k === 'chord-note' ? 'With derive-transition-table, the notes of a section with notes starting together joined in one chord.'
+      : `The ${k === 'chord-pitch' ? 'pitches starting together (as chords)' : k.slice(5)} of a note; also a key for derive-transition-table.`,
+    impl: (a, ctx) => (NOTE_SELECTORS[k] && isStructure(a.note!) ? NOTE_SELECTORS[k](a.note!, ctx) : a.note!),
   });
+}
+
+/** The notes of a section as a-notes, one per note (CHORD-NOTE: notes starting together joined in one chord). */
+function sectionNotes(s: SectionOutput, chords: boolean): Value[] {
+  const ns = sectionToNS(s).filter((n) => n.k === 'note') as Extract<NS, { k: 'note' }>[];
+  if (!chords) return ns.map(nsValue);
+  const groups = new Map<number, Extract<NS, { k: 'note' }>>();
+  s.notes.forEach((n, i) => {
+    const g = groups.get(n.start);
+    const ps = (x: number | number[]) => (Array.isArray(x) ? x : [x]);
+    if (g) g.pitch = [...ps(g.pitch), ...ps(n.pitch)].sort((x, y) => x - y);
+    else groups.set(n.start, { ...ns[i] });
+  });
+  return [...groups.values()].map(nsValue);
 }
 
 /** The material of a section as one value per note (or per start time, for chord-pitch). */
@@ -84,13 +102,18 @@ export function deriveTable(items: Value[], order: number): Table {
 
 define({
   name: 'derive-transition-table', kind: 'tool', family: 'series', params: ['source', 'order'], keys: { key: undefined },
-  summary: "A transition table (for TRANSITION) learnt from a list, stockpile or section; :key #'note-pitch, #'note-velocity, #'note-rhythm, #'note-duration or #'chord-pitch for sections.",
+  summary: "A transition table (for TRANSITION) learnt from a list, stockpile, note structure or section (its notes); :key #'note-pitch, #'note-velocity, #'note-rhythm, #'note-duration, #'chord-pitch or #'chord-note.",
   impl: (a, ctx: Ctx) => {
     const src = resolveObject(a.source!, ctx);
-    const keyName = a.key && a.key.t === 'fn' ? (a.key as FnV).name : a.key && a.key.t === 'sym' ? a.key.name : 'note-pitch';
-    const items = src.t === 'obj' && src.kind === 'section'
-      ? sectionMaterial((src.data as { section: SectionOutput }).section, keyName)
-      : needSequence(src, 'source');
+    const keyName = a.key && a.key.t === 'fn' ? (a.key as FnV).name : a.key && a.key.t === 'sym' ? a.key.name : 'get-element';
+    let items: Value[];
+    if (src.t === 'obj' && src.kind === 'section') {
+      const s = (src.data as { section: SectionOutput }).section;
+      items = keyName === 'get-element' || keyName === 'chord-note' ? sectionNotes(s, keyName === 'chord-note') : sectionMaterial(s, keyName);
+    } else {
+      items = needSequence(src, 'source');
+      if (keyName !== 'get-element') items = items.map((v) => (a.key!.t === 'fn' ? apply(a.key!, [v], ctx) : v));
+    }
     return tableObj(deriveTable(items, Math.round(once(a.order!, ctx, 'order').v)));
   },
 });

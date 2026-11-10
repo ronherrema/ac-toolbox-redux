@@ -45,10 +45,14 @@ export function closure(name: string, next: (ctx: Ctx) => Value, reset?: () => v
 }
 
 /** The values of a list, stockpile or other collection object, or undefined. */
+/** Set by sections/structure.ts: the notes of a section as note values (for -choice generators). */
+export const sectionItems: { of?: (v: Value) => Value[] } = {};
+
 export function sequenceOf(v: Value): Value[] | undefined {
   if (v.t === 'list') return v.items;
   if (v.t === 'nil') return [];
   if (v.t === 'obj') {
+    if (v.kind === 'section' && sectionItems.of) return sectionItems.of(v);
     const d = v.data as { values?: Value[] };
     if (Array.isArray(d?.values)) return d.values;
   }

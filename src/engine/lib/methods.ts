@@ -1,6 +1,7 @@
 // The object methods as tools: backwards, join, slice; and extract, show-text,
 // show-info, clean-up-blanks for looking inside sections.
 
+import { nsValue, sectionToNS } from '../sections/structure.js';
 import type { Ctx } from '../context.js';
 import { define } from '../define.js';
 import { AcError } from '../errors.js';
@@ -167,7 +168,23 @@ define({
       case 'channel': return list(s.notes.map((n) => int(n.ch)));
       case 'attack': return list(s.notes.map((n) => float(s.duration ? (100 * n.start) / s.duration : 0)));
       case 'raw-attack': return list(s.notes.map((n) => numValue(n.start)));
-      default: throw new AcError(`extract: the parameter should be pitch, rhythm, duration, velocity, channel, attack or raw-attack, got ${print(a.parameter!)}`);
+      case 'note': case 'notes': {
+        // One note after another (rests for gaps); with :chords t, notes starting together form one chord.
+        let src = s;
+        if (given(a.chords)) {
+          const pick = (xs: number[], max: boolean) => (max ? Math.max(...xs) : Math.min(...xs));
+          const groups = new Map<number, typeof s.notes>();
+          for (const n of s.notes) groups.set(n.start, [...(groups.get(n.start) ?? []), n]);
+          const notes = [...groups.entries()].sort((x, y) => x[0] - y[0]).map(([start, g]) => {
+            const ps = [...new Set(g.flatMap((n) => (Array.isArray(n.pitch) ? n.pitch : [n.pitch])))].sort((x, y) => x - y);
+            return { start, pitch: ps.length === 1 ? ps[0] : ps, dur: pick(g.map((n) => n.dur), given(a.durmax)), vel: pick(g.map((n) => n.vel), given(a.velmax)), ch: pick(g.map((n) => n.ch), given(a.chanmax)) };
+          });
+          src = { ...s, notes };
+        }
+        const ns = sectionToNS(src).filter((n) => given(a.rests) || n.k === 'note');
+        return list(ns.map(nsValue));
+      }
+      default: throw new AcError(`extract: the parameter should be pitch, rhythm, duration, velocity, channel, note, attack or raw-attack, got ${print(a.parameter!)}`);
     }
   },
 });

@@ -24,6 +24,7 @@ import './lib/sectionfilters.js';
 import './lib/methods.js';
 import './lib/densitytools.js';
 import './lib/extras.js';
+import './sections/structure.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';

@@ -17,6 +17,8 @@ export class Environment {
   userFns = new Map<string, Value>();
   /** Help added with add-new-generator / -tool / -transformer and the -brief tools. */
   userHelp = new Map<string, UserHelp>();
+  /** Comments given with (define name value "comment"). */
+  comments = new Map<string, string>();
   /** Sample rate for freq->samples, seconds->samples and write-sf. */
   sampleRate = 44100;
   prefs: Prefs = defaultPrefs();

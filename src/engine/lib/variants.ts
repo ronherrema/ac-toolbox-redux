@@ -122,9 +122,14 @@ define({
 // (define name expression): a global name for any value. A controller or stockpile
 // defined this way can be used by name in fields like a made object.
 defineSpecial('define', (form, ctx, scope) => {
-  const [, nameV, expr] = form.items;
+  const [, nameV, expr, commentV] = form.items;
   if (nameV?.t !== 'sym') throw new AcError('define needs a name, e.g. (define lower (make-controller \'(40 50)))');
   const v = expr ? evaluate(expr, ctx, scope) : NIL;
+  // An optional comment (window size and position are accepted and ignored).
+  if (commentV) {
+    const c = evaluate(commentV, ctx, scope);
+    if (c.t === 'str') ctx.env.comments.set(nameV.name, c.v);
+  }
   if (v.t === 'obj') {
     const named: ObjV = { ...v, name: nameV.name };
     ctx.env.setObject(named);
@@ -135,3 +140,12 @@ defineSpecial('define', (form, ctx, scope) => {
 });
 
 void given;
+
+define({
+  name: 'get-comment', kind: 'tool', family: 'inspection', params: ['name'],
+  summary: 'The comment given to an object with DEFINE.',
+  impl: (a, ctx) => {
+    const n = a.name!.t === 'sym' ? a.name!.name : a.name!.t === 'obj' ? a.name!.name : '';
+    return { t: 'str', v: ctx.env.comments.get(n.toLowerCase()) ?? '' };
+  },
+});
