@@ -48,6 +48,16 @@ const BUILDERS: Record<string, Builder> = {
     }
     return { name, type: 'transform', input };
   },
+  // (fill-template density-section name time number attack duration pitch velocity channel)
+  'density-section': (name, a) => ({
+    name, type: 'density-section',
+    input: Object.fromEntries(['time', 'number', 'attack', 'duration', 'pitch', 'velocity', 'channel'].map((k, i) => [k, text(a[i])])),
+  }),
+  // (fill-template density-curve-section name time shape min max unit duration pitch velocity channel)
+  'density-curve-section': (name, a) => ({
+    name, type: 'density-curve-section',
+    input: Object.fromEntries(['time', 'shape', 'minimum', 'maximum', 'unit', 'duration', 'pitch', 'velocity', 'channel'].map((k, i) => [k, text(a[i])])),
+  }),
   // (fill-template filter new source filter 'parameter leave-gaps)
   filter: (name, a) => ({
     name, type: 'filter',

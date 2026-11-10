@@ -11,6 +11,9 @@ import { makeDataSection, type DataSectionInput } from './sections/data.js';
 import type { SectionOutput } from './sections/types.js';
 import { sequenceOf, toSource, type Source } from './source.js';
 import { combine, inSequence, type Placed } from './sections/combine.js';
+import { makeDensityCurveSection, makeDensitySection, type DensityCurveInput, type DensitySectionInput } from './sections/density.js';
+import { runCode } from './code.js';
+import { readMidi } from './midi/read.js';
 import { type ObjV, type Value, print, typeName } from './values.js';
 import { DEFAULT_SHAPE_NAMES, DEFAULT_SHAPE_POINTS, maskObj, shapeObj, type MaskData, type ShapeData } from './shapes.js';
 import { toNum } from './source.js';
@@ -21,10 +24,14 @@ export type ObjectType = 'data-section' | 'stockpile' | 'shape' | 'mask'
   | 'sequential-section' | 'parallel-section' | 'timed-section'
   | 'generate-sequential' | 'generate-parallel'
   | 'controller' | 'scheme'
-  | 'transform' | 'filter' | 'derived';
+  | 'transform' | 'filter' | 'derived'
+  | 'density-section' | 'density-curve-section' | 'code' | 'imported';
 
 /** Object types whose output is a section (notes), playable and exportable. */
-export const SECTION_TYPES: ObjectType[] = ['data-section', 'sequential-section', 'parallel-section', 'timed-section', 'generate-sequential', 'generate-parallel'];
+export const SECTION_TYPES: ObjectType[] = [
+  'data-section', 'density-section', 'density-curve-section', 'imported',
+  'sequential-section', 'parallel-section', 'timed-section', 'generate-sequential', 'generate-parallel',
+];
 export const isSectionType = (t: ObjectType) => SECTION_TYPES.includes(t);
 
 /** Whether a record is (or, unmade, could be) a section: transforms, filters and derived objects take the type of what they make. */
@@ -53,11 +60,17 @@ export const OBJECT_FIELDS: Record<ObjectType, Partial<Record<ObjectMode | 'defa
   transform: { default: ['source', 'pitch', 'tempo', 'attacks', 'duration', 'velocity', 'channel', 'whatever'] },
   filter: { default: ['source', 'filter', 'parameter', 'gaps'] },
   derived: { default: ['expression'] },
+  'density-section': { default: ['time', 'number', 'attack', 'duration', 'pitch', 'velocity', 'channel'] },
+  'density-curve-section': { default: ['time', 'shape', 'minimum', 'maximum', 'unit', 'duration', 'pitch', 'velocity', 'channel'] },
+  code: { default: ['language', 'code'] },
+  imported: { default: ['file'] },
 };
+
+export interface CodeOutput { functions: string[] }
 
 export interface ControllerOutput { history: Value[] }
 export interface SchemeOutput { objects: string[] }
-export type ObjectOutput = SectionOutput | { values: Value[] } | ShapeData | MaskData | ControllerOutput | SchemeOutput;
+export type ObjectOutput = SectionOutput | { values: Value[] } | ShapeData | MaskData | ControllerOutput | SchemeOutput | CodeOutput;
 
 export interface ObjectRecord {
   name: string;
@@ -112,6 +125,7 @@ function publish(rec: ObjectRecord): ObjV {
     return { t: 'obj', name: rec.name, kind: 'controller', data: { source: st.source, state: st } };
   }
   if (rec.type === 'scheme') return { t: 'obj', name: rec.name, kind: 'scheme', data: rec.output };
+  if (rec.type === 'code') return { t: 'obj', name: rec.name, kind: 'code', data: rec.output };
   // Transforms, filters and derived objects are whatever kind of thing they made.
   const o = rec.output as { values?: Value[]; points?: number[]; top?: number[]; bottom?: number[] };
   if (o.values) return { t: 'obj', name: rec.name, kind: 'stockpile', data: { values: o.values } };
@@ -321,7 +335,42 @@ function computeOutput(env: Environment, rec: ObjectRecord, ctx: Ctx): ObjectOut
     case 'transform': return makeTransform(rec, ctx);
     case 'filter': return makeFilter(rec, ctx);
     case 'derived': return makeDerived(rec, ctx);
+    case 'density-section': return makeDensitySection(rec.input as unknown as DensitySectionInput, ctx);
+    case 'density-curve-section': return makeDensityCurveSection(rec.input as unknown as DensityCurveInput, ctx);
+    case 'code': return tag('code', () => ({
+      functions: runCode((rec.input.language === 'javascript' ? 'javascript' : 'lisp'), rec.input.code ?? '', codeFunctions(env, rec.name), env, ctx),
+    }));
+    case 'imported':
+      if (rec.output) return rec.output;
+      throw new AcError(`${rec.name} was imported from a MIDI file; import the file again to restore it`);
   }
+}
+
+/** The functions a code object defined when it was last made. */
+function codeFunctions(env: Environment, name: string): string[] {
+  const out = env.records.get(name.toLowerCase())?.output as CodeOutput | undefined;
+  return out?.functions ?? [];
+}
+
+/** A section from the notes of a MIDI file (notes starting and ending together on one channel become chords). */
+export function importMidi(env: Environment, name: string, data: Uint8Array, file: string): MakeResult {
+  checkName(name, env);
+  const r = readMidi(data);
+  if (!r.notes.length) throw new AcError(`${file} contains no notes`);
+  const notes: SectionOutput['notes'] = [];
+  for (const n of r.notes) {
+    const prev = notes[notes.length - 1];
+    if (prev && prev.start === n.start && prev.dur === n.dur && prev.ch === n.ch && prev.vel === n.vel) {
+      prev.pitch = [...(Array.isArray(prev.pitch) ? prev.pitch : [prev.pitch]), n.pitch as number];
+    } else notes.push({ ...n });
+  }
+  const end = notes.reduce((m, x) => Math.max(m, x.start + x.dur), 0);
+  // The clock is the length of a quarter note, so extracted rhythms come out in quarters.
+  const output: SectionOutput = { notes, duration: end, count: notes.length, clock: r.tempo / 1000 };
+  const rec: ObjectRecord = { name, type: 'imported', input: { file }, output, seed: 0, madeAt: Date.now(), stale: false };
+  env.records.set(name.toLowerCase(), rec);
+  env.setObject(publish(rec));
+  return { record: rec, staled: markDependantsStale(env, name) };
 }
 
 // ---------- transform, filter and derived objects ----------
@@ -500,7 +549,10 @@ export function makeObject(env: Environment, rec: ObjectRecord, seed: number = R
   env.records.set(rec.name.toLowerCase(), made);
   env.setObject(publish(made));
   pendingState = undefined;
-  return { record: made, staled: markDependantsStale(env, rec.name) };
+  // Objects using a code object's functions now hold outdated values too.
+  const fns = rec.type === 'code' ? (output as CodeOutput).functions : [];
+  const staled = [rec.name, ...fns].flatMap((n) => markDependantsStale(env, n));
+  return { record: made, staled: [...new Set(staled)] };
 }
 
 /** Anything that used this object now holds outdated values. */
@@ -549,6 +601,7 @@ export function specifyObject(env: Environment, rec: ObjectRecord) {
 }
 
 export function removeObject(env: Environment, name: string) {
+  for (const f of codeFunctions(env, name)) env.userFns.delete(f);
   env.records.delete(name.toLowerCase());
   env.objects.delete(name.toLowerCase());
 }
@@ -556,9 +609,15 @@ export function removeObject(env: Environment, name: string) {
 /** Rebuild the published values from saved records (after loading). */
 export function republishAll(env: Environment) {
   env.clearObjects();
+  // Code objects first: their functions may be needed by everything else.
+  for (const rec of env.records.values()) {
+    if (rec.type !== 'code' || !rec.output) continue;
+    try { runCode(rec.input.language === 'javascript' ? 'javascript' : 'lisp', rec.input.code ?? '', [], env, new Ctx(env, rec.seed)); env.setObject(publish(rec)); }
+    catch { /* shown as an error when the code object is made again */ }
+  }
   const controllers: ObjectRecord[] = [];
   for (const rec of env.records.values()) {
-    if (!rec.output) continue;
+    if (!rec.output || rec.type === 'code') continue;
     if (rec.type === 'controller') controllers.push(rec); else env.setObject(publish(rec));
   }
   // A controller's memory is not saved: it starts again, keeping its history display.

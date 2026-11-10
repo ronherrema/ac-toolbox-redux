@@ -27,7 +27,7 @@ export const DATA_SECTION_FIELDS = ['clock', 'number', 'rhythm', 'pitch', 'veloc
 export const MAX_EVENTS = 100_000;
 
 /** Run fn, tagging any error with the field it came from. */
-function inField<T>(field: string, fn: () => T): T {
+export function inField<T>(field: string, fn: () => T): T {
   try {
     return fn();
   } catch (e) {
@@ -44,7 +44,7 @@ function inField<T>(field: string, fn: () => T): T {
   }
 }
 
-function evalField(field: string, text: string | undefined, ctx: Ctx): Value {
+export function evalField(field: string, text: string | undefined, ctx: Ctx): Value {
   return inField(field, () => {
     if (!text || !text.trim()) throw new AcError(`${field} is empty`);
     return evaluate(readOne(text), ctx);
@@ -52,7 +52,7 @@ function evalField(field: string, text: string | undefined, ctx: Ctx): Value {
 }
 
 /** A single value from a field that takes one value per section (clock, number). */
-function oneValue(v: Value, ctx: Ctx): Value {
+export function oneValue(v: Value, ctx: Ctx): Value {
   if (v.t === 'closure') return v.src.next(ctx);
   if (v.t === 'list') {
     if (v.items.length === 0) throw new AcError('an empty list has no value');
@@ -124,16 +124,9 @@ export function makeDataSection(input: DataSectionInput, ctx: Ctx): SectionOutpu
   ctx.fromNumber = n;
 
   // 5. Pitch, velocity, channel: N values each, in that order.
-  const pull = (field: 'pitch' | 'velocity' | 'channel'): Value[] =>
-    inField(field, () => {
-      const src = toSource(evalField(field, input[field], ctx));
-      const out: Value[] = [];
-      for (let i = 0; i < n; i++) out.push(src.next(ctx));
-      return out;
-    });
-  const pitches = pull('pitch');
-  const vels = pull('velocity');
-  const chans = pull('channel');
+  const pitches = pullValues('pitch', input.pitch, n, ctx);
+  const vels = pullValues('velocity', input.velocity, n, ctx);
+  const chans = pullValues('channel', input.channel, n, ctx);
 
   const delayMs = inField('delay', () => {
     if (!input.delay || !input.delay.trim()) return 0;
@@ -148,38 +141,49 @@ export function makeDataSection(input: DataSectionInput, ctx: Ctx): SectionOutpu
   for (let i = 0; i < n; i++) {
     const r = rhythm[i];
     const d = Math.abs(r) * clock;
-    if (r > 0) {
-      const pv = pitches[i];
-      const pitch = inField('pitch', () => {
-        const one = (x: Value) => {
-          if (x.t === 'list') throw new AcError(`a chord cannot contain a list: ${print(pv)}`);
-          const p = toNum(x, ctx, 'pitch').v;
-          checkRange(p, 0, 127, 'pitch', i);
-          return p;
-        };
-        if (pv.t === 'list') {
-          if (pv.items.length === 0) throw new AcError(`empty chord at event ${i + 1}`);
-          return pv.items.map(one);
-        }
-        return one(pv);
-      });
-      const vel = inField('velocity', () => {
-        const x = vels[i];
-        if (x.t === 'list') throw new AcError(`velocity must be a single number, got ${typeName(x)} ${print(x)}`);
-        const v = toNum(x, ctx, 'velocity').v;
-        checkRange(v, 0, 127, 'velocity', i);
-        return v;
-      });
-      const ch = inField('channel', () => {
-        const c = toNum(chans[i], ctx, 'channel').v;
-        if (!Number.isInteger(c)) throw new AcError(`channel ${c} at event ${i + 1} must be a whole number`);
-        checkRange(c, 1, 16, 'channel', i);
-        return c;
-      });
-      notes.push({ start: t, dur: d, pitch, vel, ch });
-    }
+    if (r > 0) notes.push(noteFrom(t, d, pitches[i], vels[i], chans[i], i, ctx));
     t += d;
   }
   notes.sort((x, y) => x.start - y.start);
   return { notes, duration: t, count: n, clock };
+}
+
+/** N values from a field, applying it as a source (list, generator, stockpile ...). */
+export function pullValues(field: string, text: string | undefined, n: number, ctx: Ctx): Value[] {
+  return inField(field, () => {
+    const src = toSource(evalField(field, text, ctx));
+    const out: Value[] = [];
+    for (let i = 0; i < n; i++) out.push(src.next(ctx));
+    return out;
+  });
+}
+
+/** One checked note (event I) from the values drawn for it. */
+export function noteFrom(start: number, dur: number, pv: Value, vv: Value, cv: Value, i: number, ctx: Ctx): Note {
+  const pitch = inField('pitch', () => {
+    const one = (x: Value) => {
+      if (x.t === 'list') throw new AcError(`a chord cannot contain a list: ${print(pv)}`);
+      const p = toNum(x, ctx, 'pitch').v;
+      checkRange(p, 0, 127, 'pitch', i);
+      return p;
+    };
+    if (pv.t === 'list') {
+      if (pv.items.length === 0) throw new AcError(`empty chord at event ${i + 1}`);
+      return pv.items.map(one);
+    }
+    return one(pv);
+  });
+  const vel = inField('velocity', () => {
+    if (vv.t === 'list') throw new AcError(`velocity must be a single number, got ${typeName(vv)} ${print(vv)}`);
+    const v = toNum(vv, ctx, 'velocity').v;
+    checkRange(v, 0, 127, 'velocity', i);
+    return v;
+  });
+  const ch = inField('channel', () => {
+    const c = toNum(cv, ctx, 'channel').v;
+    if (!Number.isInteger(c)) throw new AcError(`channel ${c} at event ${i + 1} must be a whole number`);
+    checkRange(c, 1, 16, 'channel', i);
+    return c;
+  });
+  return { start, dur, pitch, vel, ch };
 }

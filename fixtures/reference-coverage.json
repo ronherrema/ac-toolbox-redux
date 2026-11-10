@@ -1,8 +1,8 @@
 {
  "total": 2435,
- "ok": 1691,
- "pending": 693,
- "needsObjects": 51,
+ "ok": 1706,
+ "pending": 681,
+ "needsObjects": 48,
  "errors": 0,
  "mostWanted": [
   [
@@ -86,10 +86,6 @@
    7
   ],
   [
-   "fill-template:density-section",
-   6
-  ],
-  [
    "derive-transition-table",
    6
   ],
@@ -163,6 +159,10 @@
   ],
   [
    "cg",
+   4
+  ],
+  [
+   "combine-all",
    4
   ]
  ],

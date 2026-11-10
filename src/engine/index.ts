@@ -22,6 +22,7 @@ import './lib/variants.js';
 import './lib/transformers.js';
 import './lib/sectionfilters.js';
 import './lib/methods.js';
+import './lib/densitytools.js';
 
 export { Ctx, Environment } from './context.js';
 export { evaluate, evalText, evalAll, apply } from './eval.js';

@@ -3,7 +3,7 @@
 
 import type { Note } from '../sections/types.js';
 
-export interface ReadResult { notes: Note[]; format: number; ppq: number; tracks: number; name?: string }
+export interface ReadResult { notes: Note[]; format: number; ppq: number; tracks: number; name?: string; /** first tempo, microseconds per quarter note */ tempo: number }
 
 export function readMidi(data: Uint8Array): ReadResult {
   let p = 0;
@@ -77,5 +77,5 @@ export function readMidi(data: Uint8Array): ReadResult {
   }
   notes.sort((a, b) => a.start - b.start || (a.pitch as number) - (b.pitch as number));
   const name = all.find((e) => e.type === 'name')?.text;
-  return { notes, format, ppq, tracks: ntracks, name };
+  return { notes, format, ppq, tracks: ntracks, name, tempo: tempos[0]?.tempo ?? 500000 };
 }
