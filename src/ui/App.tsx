@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AcError, Ctx, Environment, evalAll, formatError, makeObject, print, removeObject, Rng, specifyObject, applyScheme,
-  isSectionType, lookupFn, signature, type ControllerOutput, type ObjectMode, type ObjectRecord, type ObjectType,
+  AcError, Ctx, Environment, editSection, evalAll, formatError, makeObject, print, removeObject, Rng, specifyObject, applyScheme,
+  isSectionType, isSectionRecord, lookupFn, signature, type ControllerOutput, type ObjectMode, type ObjectRecord, type ObjectType,
   type SchemeOutput, type SectionOutput, type Value,
 } from '../engine/index.js';
 import { toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
-import { allNotesOff, Player } from '../io/player.js';
+import { allNotesOff, Player, type MidiOut } from '../io/player.js';
+import { instrumentLabel, instrumentNames, SOUNDFONT_ID, SOUNDFONT_NAME, soundfontOut } from '../io/soundfont.js';
 import { getOutput, listOutputs, midiSupported, onPortsChanged, requestAccess, savedPort, savePort, type PortInfo } from '../io/webmidi.js';
 import { ExprField } from './components/ExprField.js';
 import { PianoRoll } from './components/PianoRoll.js';
@@ -15,6 +16,7 @@ import { loadEnv, saveEnv, type ProjectState } from './storage.js';
 import { ProjectBar } from './components/ProjectBar.js';
 import { LineCanvas, parseNumbers } from './components/LineCanvas.js';
 import { HelpPanel } from './components/HelpPanel.js';
+import { EventTable } from './components/EventTable.js';
 
 type Draft = ObjectRecord;
 const ROLL_KEY = 'data-sections.piano-roll';
@@ -30,7 +32,7 @@ const DS_FIELDS: { key: string; label: string; multiline: boolean; hint: string 
   { key: 'delay', label: 'Delay', multiline: false, hint: 'seconds before the first note (optional)' },
 ];
 
-type Field = { key: string; label: string; multiline: boolean; hint: string };
+type Field = { key: string; label: string; multiline: boolean; hint: string; kind?: 'select' | 'check'; options?: string[] };
 const STOCK_FIELDS: Record<'specify' | 'generate' | 'construct', Field[]> = {
   specify: [{ key: 'values', label: 'Values', multiline: true, hint: 'values separated by spaces: c3 d3 64 (60 64 67)' }],
   generate: [
@@ -84,6 +86,23 @@ const SINGLE_FIELDS: Partial<Record<ObjectType, Field[]>> = {
   'generate-parallel': GEN_FIELDS(true),
   controller: [{ key: 'values', label: 'Values', multiline: true, hint: "a list, generator or stockpile: '(10 20 30) or (series-value 1 5)" }],
   scheme: [{ key: 'objects', label: 'Objects', multiline: true, hint: 'names of objects to make, in this order: st ds1 seq1' }],
+  transform: [
+    { key: 'source', label: 'Source', multiline: false, hint: 'the section or stockpile to transform, e.g. ds1' },
+    { key: 'pitch', label: 'Pitch', multiline: true, hint: '(transpose 12), (invert), (with-probability .3 (transpose 24))' },
+    { key: 'tempo', label: 'Tempo', multiline: true, hint: 'times and durations: (stretch 2) = half speed, (quantize 50)' },
+    { key: 'attacks', label: 'Attacks', multiline: true, hint: 'times between notes only: (shove \'(3 6) 200)' },
+    { key: 'duration', label: 'Duration', multiline: true, hint: 'note lengths in ms: (stretch 0.5), (fill-gaps ds1)' },
+    { key: 'velocity', label: 'Velocity', multiline: true, hint: '(random-deviation 20 :round t), (replace-all mf)' },
+    { key: 'channel', label: 'Channel', multiline: true, hint: '(replace-all 2)' },
+    { key: 'whatever', label: 'Whatever', multiline: true, hint: "(transform-if 'velocity (anything > 80) 'pitch (transpose -12)), (insert-rest ...)" },
+  ],
+  filter: [
+    { key: 'source', label: 'Source', multiline: false, hint: 'the section or stockpile to filter, e.g. ds1' },
+    { key: 'filter', label: 'Filter', multiline: true, hint: '(low-pass 60), (band-pass 60 72), (shotgun 30), (other (select-channel 2))' },
+    { key: 'parameter', label: 'Parameter', multiline: false, hint: '', kind: 'select', options: ['pitch', 'velocity', 'channel', 'duration', 'rhythm', 'whatever'] },
+    { key: 'gaps', label: 'Leave gaps', multiline: false, hint: 'keep the times of the remaining notes (otherwise later notes move earlier)', kind: 'check' },
+  ],
+  derived: [{ key: 'expression', label: 'Expression', multiline: true, hint: '(slice ds1 0 50), (backwards ds1), (join ds1 ds2), (transform-stockpile st (invert))' }],
 };
 
 /** The object types offered under "More objects", with what each is. */
@@ -95,6 +114,9 @@ const MORE_TYPES: { type: ObjectType; label: string }[] = [
   { type: 'generate-parallel', label: 'Generate parallel section' },
   { type: 'controller', label: 'Controller' },
   { type: 'scheme', label: 'Scheme of variations' },
+  { type: 'transform', label: 'Transform' },
+  { type: 'filter', label: 'Filter' },
+  { type: 'derived', label: 'From an expression' },
 ];
 
 function fieldsFor(d: Draft | undefined): Field[] {
@@ -109,6 +131,7 @@ const BADGE: Record<ObjectType, string> = {
   'data-section': 'section', stockpile: 'stockpile', shape: 'shape', mask: 'mask',
   'sequential-section': 'sequential', 'parallel-section': 'parallel', 'timed-section': 'timed',
   'generate-sequential': 'gen. seq.', 'generate-parallel': 'gen. par.', controller: 'controller', scheme: 'scheme',
+  transform: 'transform', filter: 'filter', derived: 'derived',
 };
 
 /** Points of a made shape or mask, or undefined for other objects. */
@@ -146,6 +169,7 @@ const isHelp = (v: Value): v is Extract<Value, { t: 'obj' }> => v.t === 'obj' &&
 
 /** What the REPL shows: a generator is applied 20 times, a function shows its usage. */
 function describeResult(v: Value, ctx: Ctx): string {
+  if (v.t === 'str') return v.v;
   if (isHelp(v)) return `Help: ${v.name}`;
   if (v.t === 'closure') {
     const vals: Value[] = [];
@@ -157,6 +181,21 @@ function describeResult(v: Value, ctx: Ctx): string {
     if (def) return `${signature(def)}${def.summary ? '\n' + def.summary : ''}`;
   }
   return print(v);
+}
+
+type Method = 'transform' | 'filter' | 'backwards' | 'slice' | 'join';
+const METHODS: { id: Method; label: string; on: string[] }[] = [
+  { id: 'transform', label: 'Transform…', on: ['section', 'stockpile'] },
+  { id: 'filter', label: 'Filter…', on: ['section', 'stockpile'] },
+  { id: 'backwards', label: 'Backwards', on: ['section', 'stockpile', 'shape', 'mask'] },
+  { id: 'slice', label: 'Slice…', on: ['section', 'stockpile', 'shape', 'mask'] },
+  { id: 'join', label: 'Join…', on: ['section', 'stockpile', 'shape', 'mask'] },
+];
+/** What kind of thing a made record is, for the Methods menu. */
+function METHOD_TARGET(r: ObjectRecord): string | undefined {
+  const o = r.output as { notes?: unknown; values?: unknown; points?: unknown; top?: unknown } | undefined;
+  if (!o) return undefined;
+  return o.notes ? 'section' : o.values ? 'stockpile' : o.points ? 'shape' : o.top ? 'mask' : undefined;
 }
 
 const isSection = (o: unknown): o is SectionOutput => !!o && Array.isArray((o as SectionOutput).notes);
@@ -190,11 +229,15 @@ export function App() {
 
   // MIDI
   const [ports, setPorts] = useState<PortInfo[]>([]);
-  const [portId, setPortId] = useState<string>('');
+  // The browser's own soundfont is always available; MIDI ports appear after Connect MIDI.
+  const [portId, setPortId] = useState<string>(() => { const s = savedPort(); return !s || s === SOUNDFONT_ID ? SOUNDFONT_ID : ''; });
+  const [instOpen, setInstOpen] = useState(false);
+  const outFor = (id: string): MidiOut | undefined => (id === SOUNDFONT_ID ? soundfontOut() : id ? getOutput(id) : undefined);
   const [playing, setPlaying] = useState(false);
   const player = useRef<Player>();
 
   // Piano roll visibility, remembered per browser.
+  const [rollView, setRollView] = useState<'roll' | 'events'>('roll');
   const [rollHidden, setRollHidden] = useState<boolean>(() => { try { return localStorage.getItem(ROLL_KEY) === 'hidden'; } catch { return false; } });
   const toggleRoll = () => setRollHidden((h) => {
     try { localStorage.setItem(ROLL_KEY, h ? 'shown' : 'hidden'); } catch { /* private mode */ }
@@ -232,7 +275,8 @@ export function App() {
 
   const newObject = (type: ObjectType) => {
     const name = uniqueName(env, BADGE[type].replace(/\W+/g, '-').replace(/-$/, ''));
-    const secs = [...env.records.values()].filter((r) => isSectionType(r.type) && r.output).map((r) => r.name);
+    const secs = [...env.records.values()].filter((r) => isSectionRecord(r) && r.output).map((r) => r.name);
+    const from = record?.output ? record.name : secs[0] ?? 'section1';
     const two = secs.slice(0, 2).join(' ') || 'section1';
     const single: Partial<Record<ObjectType, Record<string, string>>> = {
       'sequential-section': { sections: two },
@@ -242,6 +286,9 @@ export function App() {
       'generate-parallel': { number: '3', offset: '(rv 0.0 2)', sections: secs[0] ?? 'section1', remake: '' },
       controller: { values: "'(10 20 30)" },
       scheme: { objects: secs.slice(0, 2).join(' ') },
+      transform: { source: from, pitch: '(transpose 12)' },
+      filter: { source: from, filter: '(band-pass 60 72)', parameter: 'pitch', gaps: 't' },
+      derived: { expression: `(backwards ${from})` },
     };
     const d: Draft = single[type] ? { name, type, input: single[type]! }
       : type === 'data-section'
@@ -295,6 +342,38 @@ export function App() {
     } catch (e) { setErr({ message: formatError(e) }); }
   };
 
+  /** Methods on a made object: each creates a new object based on it. */
+  const runMethod = (m: Method) => {
+    if (!record) return;
+    const base = record.name;
+    const drafts: Record<Method, Draft> = {
+      transform: { name: uniqueName(env, `${base}-t`), type: 'transform', input: { source: base, pitch: '(transpose 12)' } },
+      filter: { name: uniqueName(env, `${base}-f`), type: 'filter', input: { source: base, filter: '(band-pass 60 72)', parameter: 'pitch', gaps: 't' } },
+      backwards: { name: uniqueName(env, `${base}-back`), type: 'derived', input: { expression: `(backwards ${base})` } },
+      slice: { name: uniqueName(env, `${base}-slice`), type: 'derived', input: { expression: `(slice ${base} 0 50)` } },
+      join: { name: uniqueName(env, `${base}-join`), type: 'derived', input: { expression: `(join ${base} ${base})` } },
+    };
+    const d = drafts[m];
+    if (m === 'backwards') {
+      try {
+        const { record: made } = makeObject(env, d, Rng.freshSeed());
+        setSelected(made.name.toLowerCase());
+        setDraft(structuredClone(made));
+        setErr(null);
+        setNotice(`Made ${made.name}: ${madeSummary(made)}.`);
+        changed();
+      } catch (e) { setErr({ message: formatError(e) }); }
+      return;
+    }
+    setSelected(undefined);
+    setDraft(d);
+    setErr(null);
+    setNotice(m === 'transform' ? `New transform of ${base}: put transformers in the fields you want to change, then Make.`
+      : m === 'filter' ? `New filter of ${base}: choose a filter and parameter, then Make.`
+      : m === 'slice' ? 'Set the percentages (of time, for a section) or add :by-number t for positions, then Make.'
+      : 'Name the objects to join, then Make.');
+  };
+
   /** A new object with the same input, made with a new seed. */
   const makeVariant = () => {
     if (!record) return;
@@ -331,8 +410,9 @@ export function App() {
       const ps = listOutputs();
       setPorts(ps);
       const saved = savedPort();
-      const pick = ps.find((p) => p.id === saved) ?? ps[0];
+      const pick = ps.find((p) => p.id === saved);
       if (pick) setPortId(pick.id);
+      else if (ps[0] && saved !== SOUNDFONT_ID) setPortId(ps[0].id);
       onPortsChanged(() => setPorts(listOutputs()));
       if (!ps.length) setNotice('No MIDI outputs found. On a Mac, enable the IAC Driver in Audio MIDI Setup, then reload.');
     } catch (e) {
@@ -340,23 +420,44 @@ export function App() {
     }
   }, []);
 
+  // A MIDI port chosen in an earlier visit: reconnect without a click if the browser allows it.
+  useEffect(() => {
+    const s = savedPort();
+    if (!s || s === SOUNDFONT_ID || !midiSupported()) return;
+    const perms = (navigator as unknown as { permissions?: { query(d: { name: string }): Promise<{ state: string }> } }).permissions;
+    perms?.query({ name: 'midi' }).then((r) => { if (r.state === 'granted') void connectMidi(); }).catch(() => {});
+  }, [connectMidi]);
+
   const stop = useCallback(() => { player.current?.stop(); setPlaying(false); }, []);
 
   /** Stuck notes: stop, then silence every note on every channel of the chosen output. */
   const panic = () => {
     player.current?.stop();
     setPlaying(false);
-    const out = portId ? getOutput(portId) : undefined;
-    if (!out) { setNotice('No MIDI output is chosen, so there is nothing to silence.'); return; }
+    const out = outFor(portId);
+    if (!out) { setNotice('No output is chosen, so there is nothing to silence.'); return; }
     allNotesOff(out);
     setNotice('All notes off sent on all 16 channels.');
   };
 
-  const play = () => {
+  const play = async () => {
     if (!section) { setNotice('Make the section first.'); return; }
-    const out = portId ? getOutput(portId) : undefined;
-    if (!out) { setNotice(midiSupported() ? 'Choose a MIDI output at the top right first.' : 'This browser has no Web MIDI. Use Chrome, Edge or Firefox.'); return; }
+    const out = outFor(portId);
+    if (!out) { setNotice('Choose an output at the top right first (Connect MIDI to list MIDI ports).'); return; }
     player.current?.stop();
+    if (portId === SOUNDFONT_ID) {
+      const sf = soundfontOut();
+      sf.audio();   // start audio inside the click or key press
+      const chs = [...new Set(section.notes.map((n) => n.ch))];
+      const slow = setTimeout(() => setNotice('Loading instruments (the first time downloads samples)…'), 300);
+      try { await sf.prepare(chs); } catch (e) {
+        clearTimeout(slow);
+        setNotice(`Could not load the soundfont instruments: ${e instanceof Error ? e.message : String(e)}. Check the internet connection.`);
+        return;
+      }
+      clearTimeout(slow);
+      setNotice((n) => (n.startsWith('Loading instruments') ? '' : n));
+    }
     player.current = new Player(out);
     const { events } = toEvents(section.notes, { articulation: env.prefs.articulation ?? 0 });
     player.current.play(events, {
@@ -482,17 +583,16 @@ export function App() {
               <option value={3}>c3 = 60</option>
             </select>
           </label>
-          {ports.length ? (
-            <label className="inline">
-              MIDI out
-              <select value={portId} onChange={(e) => { setPortId(e.target.value); savePort(e.target.value); }}>
-                {ports.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-          ) : (
-            <button onClick={connectMidi} disabled={!midiSupported()} title={midiSupported() ? '' : 'Use Chrome, Edge or Firefox'}>
-              Connect MIDI
-            </button>
+          <label className="inline">
+            Output
+            <select value={portId} onChange={(e) => { player.current?.stop(); setPlaying(false); setPortId(e.target.value); savePort(e.target.value); }}>
+              {!portId && <option value="">Choose…</option>}
+              <option value={SOUNDFONT_ID}>{SOUNDFONT_NAME}</option>
+              {ports.map((p) => <option key={p.id} value={p.id}>MIDI: {p.name}</option>)}
+            </select>
+          </label>
+          {!ports.length && midiSupported() && (
+            <button onClick={connectMidi} title="List this computer's MIDI outputs (IAC bus, virtual ports, synths)">Connect MIDI</button>
           )}
         </div>
       </header>
@@ -523,6 +623,7 @@ export function App() {
                   <span className="badge">{BADGE[r.type]}</span>
                   {!r.output && <span className="badge warn">specified</span>}
                   {r.stale && <span className="badge warn" title="An object it uses was remade">stale</span>}
+                  {r.edited && <span className="badge" title="Its notes were changed by hand">edited</span>}
                 </span>
               </button>
             </li>
@@ -556,7 +657,16 @@ export function App() {
               <div className={`field ${err?.field === f.key ? 'has-error' : ''}`} key={`${draft.type}-${draft.mode}-${f.key}`}>
                 <label className="field-label">{f.label}</label>
                 <div className="field-body">
-                  <ExprField
+                  {f.kind === 'select' ? (
+                    <select className="field-select" aria-label={f.label} value={draft.input[f.key] || f.options![0]} onChange={(e) => setInput(f.key, e.target.value)}>
+                      {f.options!.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  ) : f.kind === 'check' ? (
+                    <label className="inline field-check">
+                      <input type="checkbox" checked={!/^\s*(nil|false|no)?\s*$/i.test(draft.input[f.key] ?? '')} onChange={(e) => setInput(f.key, e.target.checked ? 't' : 'nil')} />
+                      <span className="muted small">{f.hint}</span>
+                    </label>
+                  ) : <ExprField
                     value={draft.input[f.key] ?? ''}
                     onChange={(v) => setInput(f.key, v)}
                     onSubmit={(text) => make(false, { key: f.key, value: text })}
@@ -564,7 +674,7 @@ export function App() {
                     multiline={f.multiline}
                     ariaLabel={f.label}
                     onHelp={openHelp}
-                  />
+                  />}
                   {err?.field === f.key && <div className="error" role="alert">{err?.message}</div>}
                 </div>
               </div>
@@ -604,6 +714,12 @@ export function App() {
               {record?.output && record.type !== 'scheme' && record.type !== 'controller' && (
                 <button onClick={makeVariant} title="A new object with the same input and new values">Make variant</button>
               )}
+              {record?.output && METHOD_TARGET(record) && (
+                <select className="methods" value="" aria-label="Methods" onChange={(e) => { if (e.target.value) runMethod(e.target.value as Method); }}>
+                  <option value="">Methods…</option>
+                  {record.type !== 'scheme' && METHODS.filter((m) => m.on.includes(METHOD_TARGET(record)!)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </select>
+              )}
               <label className="inline seed">
                 Seed
                 <input value={seedText} onChange={(e) => setSeedText(e.target.value)} inputMode="numeric" aria-label="Seed" />
@@ -611,6 +727,7 @@ export function App() {
               <button onClick={() => make(true)} disabled={!seedText}>Make with this seed</button>
               {record && <button className="quiet" onClick={remove}>Remove</button>}
               {dirty && record && <span className="hint">Unmade changes</span>}
+              {record?.edited && !dirty && <span className="hint">Edited by hand: Make replaces the edits</span>}
             </div>
             {notice && <p className="notice" aria-live="polite">{notice}</p>}
           </>
@@ -683,10 +800,22 @@ export function App() {
               <button onClick={exportMidi}>Export .mid</button>
             </>
           ) : (
-            <><p className="info">{record && !isSectionType(record.type) ? `A ${BADGE[record.type]} has no piano roll; it is shown on the right.` : record && !record.output ? `${record.name} is specified but not made.` : 'Make a section to see its piano roll here.'}</p><span className="spacer" /></>
+            <><p className="info">{record && !isSectionRecord(record) ? `A ${BADGE[record.type]} has no piano roll; it is shown on the right.` : record && !record.output ? `${record.name} is specified but not made.` : 'Make a section to see its piano roll here.'}</p><span className="spacer" /></>
           )}
-          {ports.length > 0 && (
+          {portId === SOUNDFONT_ID && section && (
+            <button className="quiet" onClick={() => setInstOpen((o) => !o)} aria-expanded={instOpen} title="Choose the instrument for each channel">Instruments</button>
+          )}
+          {portId && (
             <button className="quiet" onClick={panic} title="All notes off on every channel, for stuck notes (Ctrl/Cmd-Shift-.)">All notes off</button>
+          )}
+          {section && !rollHidden && (
+            <div className="segmented view-toggle" role="radiogroup" aria-label="Show the section as">
+              {(['roll', 'events'] as const).map((v) => (
+                <button key={v} role="radio" aria-checked={rollView === v} className={rollView === v ? 'on' : ''} onClick={() => setRollView(v)}>
+                  {v === 'roll' ? 'Piano roll' : 'Events'}
+                </button>
+              ))}
+            </div>
           )}
           <button
             className="chevron"
@@ -701,7 +830,40 @@ export function App() {
             </svg>
           </button>
         </div>
-        {!rollHidden && section && (
+        {instOpen && portId === SOUNDFONT_ID && section && (
+          <div className="instruments" role="group" aria-label="Instruments per channel">
+            {[...new Set(section.notes.map((n) => n.ch))].sort((a, b) => a - b).map((ch) => (
+              <label key={ch} className="inline">
+                Ch {ch}
+                <select
+                  value={soundfontOut().instrumentFor(ch)}
+                  onChange={(e) => { player.current?.stop(); setPlaying(false); soundfontOut().setInstrument(ch, e.target.value); bump(); }}
+                >
+                  {instrumentNames().map((n) => <option key={n} value={n}>{instrumentLabel(n)}</option>)}
+                </select>
+              </label>
+            ))}
+            <span className="muted small">General MIDI sounds, downloaded the first time each is used. Remembered in this browser.</span>
+          </div>
+        )}
+        {!rollHidden && section && record && rollView === 'events' && (
+          <div id="piano-roll" className="roll-body">
+            <EventTable
+              notes={section.notes}
+              env={env}
+              onChange={(notes) => {
+                player.current?.stop();
+                setPlaying(false);
+                const { record: edited, staled } = editSection(env, record.name, notes);
+                setDraft(structuredClone(edited));
+                setSelection(undefined);
+                setNotice(`Edited ${edited.name} by hand.${staled.length ? ` Out of date: ${staled.join(', ')}.` : ''} Making it again from its fields replaces these edits.`);
+                changed();
+              }}
+            />
+          </div>
+        )}
+        {!rollHidden && section && rollView === 'roll' && (
           <div id="piano-roll" className="roll-body">
             <PianoRoll
               notes={section.notes}

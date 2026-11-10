@@ -150,3 +150,24 @@ describe('methods: backwards, join, slice', () => {
     expect(print({ t: 'list', items: (env.records.get('rev')!.output as { values: never[] }).values })).toBe('(3 2 1)');
   });
 });
+
+describe('editing events by hand', () => {
+  it('replaces the notes, marks the section edited and its users stale; Make clears it', async () => {
+    const { editSection } = await import('../src/engine/objects.js');
+    const env = env1();
+    run(env, '(fill-template transform t src :pitch (transpose 12))');
+    const notes = sec(env, 'src').notes.map((n) => ({ ...n }));
+    notes[0].pitch = [72, 76];
+    notes.pop();
+    const { record, staled } = editSection(env, 'src', notes);
+    expect(record.edited).toBe(true);
+    expect(sec(env, 'src').notes).toHaveLength(7);
+    expect(sec(env, 'src').notes[0].pitch).toEqual([72, 76]);
+    expect(staled).toEqual(['t']);
+    expect(() => editSection(env, 'src', [{ ...notes[0], pitch: 200 }])).toThrow(/0-127/);
+    run(env, '(fill-template transform t src :pitch (transpose 12))');
+    expect(sec(env, 't').notes[0].pitch).toEqual([84, 88]);
+    makeObject(env, env.records.get('src')!);
+    expect(env.records.get('src')!.edited).toBe(false);
+  });
+});

@@ -496,21 +496,50 @@ export function makeObject(env: Environment, rec: ObjectRecord, seed: number = R
   const ctx = new Ctx(env, seed);
   pendingState = undefined;
   const output = computeOutput(env, rec, ctx);
-  const made: ObjectRecord = { ...rec, name: rec.name, output, seed, madeAt: Date.now(), stale: false };
+  const made: ObjectRecord = { ...rec, name: rec.name, output, seed, madeAt: Date.now(), stale: false, edited: false };
   env.records.set(rec.name.toLowerCase(), made);
   env.setObject(publish(made));
   pendingState = undefined;
-  // Anything that used this object now holds outdated values.
+  return { record: made, staled: markDependantsStale(env, rec.name) };
+}
+
+/** Anything that used this object now holds outdated values. */
+function markDependantsStale(env: Environment, name: string): string[] {
   const staled: string[] = [];
+  const key = name.toLowerCase();
   for (const [k, other] of env.records) {
     // A scheme only lists names to make, so it never holds outdated values.
-    if (k === rec.name.toLowerCase() || !other.output || other.type === 'scheme') continue;
-    if (referencedNames(other).has(rec.name.toLowerCase())) {
+    if (k === key || !other.output || other.type === 'scheme') continue;
+    if (referencedNames(other).has(key)) {
       env.records.set(k, { ...other, stale: true });
       staled.push(other.name);
     }
   }
-  return { record: made, staled };
+  return staled;
+}
+
+/**
+ * Replace a made section's notes by hand (the event table). The record is marked
+ * edited: making it again from its input would lose the edits.
+ */
+export function editSection(env: Environment, name: string, notes: SectionOutput['notes']): MakeResult {
+  const rec = env.records.get(name.toLowerCase());
+  if (!rec?.output || !Array.isArray((rec.output as SectionOutput).notes)) throw new AcError(`${name} is not a made section`);
+  const old = rec.output as SectionOutput;
+  for (const n of notes) {
+    const ps = Array.isArray(n.pitch) ? n.pitch : [n.pitch];
+    if (ps.some((p) => !Number.isFinite(p) || p < 0 || p > 127)) throw new AcError('pitches should be 0-127');
+    if (!(n.vel >= 0 && n.vel <= 127)) throw new AcError('velocity should be 0-127');
+    if (!(n.ch >= 1 && n.ch <= 16)) throw new AcError('channel should be 1-16');
+    if (!(n.start >= 0) || !(n.dur >= 0)) throw new AcError('start and duration should be 0 or more');
+  }
+  const sorted = [...notes].sort((a, b) => a.start - b.start || a.ch - b.ch);
+  const end = sorted.reduce((m, n) => Math.max(m, n.start + n.dur), 0);
+  const output: SectionOutput = { ...old, notes: sorted, count: sorted.length, duration: Math.max(old.duration, end) };
+  const edited: ObjectRecord = { ...rec, output, edited: true };
+  env.records.set(rec.name.toLowerCase(), edited);
+  env.setObject(publish(edited));
+  return { record: edited, staled: markDependantsStale(env, rec.name) };
 }
 
 /** Save input only (top-down work); the object is not usable until made. */

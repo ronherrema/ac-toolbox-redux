@@ -1,7 +1,7 @@
 # data-sections
 
 A private browser rebuild of the data-section side of an algorithmic composition
-toolbox, producing MIDI. This repository holds **phases 1 to 4**: the engine core, data
+toolbox, producing MIDI. This repository holds **phases 1 to 5**: the engine core, data
 sections, stockpiles, shapes and masks, MIDI file export, Web MIDI playback, projects, the
 interface, and most of the generator and tool library.
 See the build spec doc for the full plan.
@@ -85,6 +85,35 @@ Combined sections use the current values of their members. Remaking a member mar
 combination stale; remake it (or put both in a scheme) to update it. A controller's position
 is not saved in project files: after opening a project, controllers start again.
 
+## Transforming, filtering and editing (phase 5)
+
+On a made section or stockpile, the **Methods…** menu offers:
+
+- **Transform…**: a new object whose fields each take a transformer. Pitch, Velocity,
+  Channel and Duration change those values; **Tempo** changes the time to the next note
+  *and* the note's length (`(stretch 2)` = half speed); **Attacks** changes only the time
+  to the next note; **Whatever** takes the section-wide transformers (`transform-if`,
+  `transform-and`, `transform-or`, `if-channel`, `insert-rest`). All 38 transformers of the
+  reference are there, plus `compose`, `show-transformation`, `transform-stockpile` and
+  `transform/time`.
+- **Filter…**: a filter (`(low-pass 60)`, `(band-pass 60 72)`, `(shotgun 30)`, or
+  `(other ...)` with `filter-and`, `filter-or`, `filter-if`, `select-channel`,
+  `pitch-interval-filter`, `pitch-repetition-filter`, `sieve-filter` ...), the parameter it
+  tests, and **Leave gaps** (untick it and later notes move earlier to close the holes).
+- **Backwards**, **Slice…**, **Join…**: these make an object "from an expression", e.g.
+  `(slice ds1 0 50)` (percent of the time) or `(slice ds1 1 5 :by-number t)`. The same
+  operators work in any field or the Expressions box.
+
+**Events** (beside Piano roll, bottom right) lists a section's notes. Click a value to
+change it (pitch names and dynamics work; several pitches make a chord) or × to delete a
+note. The section is then marked *edited*; making it again from its fields replaces the edits.
+`show-text`, `show-info` and `extract` print or list a section's values.
+
+**Output → This browser (soundfont)** plays sections without any other software, with
+General MIDI instruments chosen per channel under **Instruments**. Each instrument's
+samples are downloaded once (from the midi-js-soundfonts collection on GitHub Pages) and
+then cached by the browser. MIDI ports appear in the same menu after **Connect MIDI**.
+
 ## Help
 
 **Help** (top right, or F1) opens the function reference: every function and topic, with a
@@ -157,6 +186,8 @@ Toolbox functions so far: `random-value` (rv), `random-choice` (rc), `series-val
 
 ## Tests
 
+- `tests/phase4.test.ts`, `tests/phase5.test.ts` — combinations, controllers, schemes;
+  transformers (checked against the reference's printed examples), filters, methods, editing.
 - `tests/golden/` — values printed in the tutorial and reference, which must match exactly.
 - `tests/engine.test.ts` — reader, typing, seeds, generator behaviour, error messages.
 - `tests/section.test.ts` — the data section against the tutorial (the p. 51 rest example gives
