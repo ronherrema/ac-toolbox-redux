@@ -4,7 +4,7 @@ import { Ctx, type Environment } from './context.js';
 import { bindArgs, lookupFn, allNames, type FnDef } from './define.js';
 import { AcError } from './errors.js';
 import { readAll, readOne, spanOf } from './reader.js';
-import { builtinNumber } from './symbols.js';
+import { builtinNumber, rhythmValue } from './symbols.js';
 import {
   type FnV, type ListV, type SymV, type Value,
   NIL, T, list, print, truthy, typeName,
@@ -99,6 +99,9 @@ function evalSymbol(s: SymV, ctx: Ctx, scope: Scope): Value {
   if (obj) return obj;
   const g = ctx.env.globals.get(name);
   if (g !== undefined) return g;
+  // Rhythm names (q, e., te, h+e, -q ...): after objects and variables, so those keep their names.
+  const r = rhythmValue(name);
+  if (r !== undefined) return Number.isInteger(r) ? { t: 'int', v: r } : { t: 'float', v: r };
   const f = functionValue(name, ctx.env);
   if (f) return f;
   throw unknown(name, ctx.env, false);

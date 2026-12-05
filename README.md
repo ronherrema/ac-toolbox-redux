@@ -57,6 +57,13 @@ changes its height the same way. The widths and the collapsed state are remember
 browser, like the piano roll's. The layout does not rearrange for small windows: below
 1300 × 640 pixels the page scrolls instead.
 
+## Rhythm names
+
+Rhythms can be written as note-value names, counted in quarters (clock = a quarter in ms,
+e.g. `(mm 120)`): `w` 4, `h` 2, `q` 1, `e` 1/2, `s` 1/4, `x` 1/8; dotted `q.` 1.5 and `q..` 1.75;
+triplets `te` 1/3 and `tq` 2/3; rests `-q`; ties `h+e`. They work wherever a number does, e.g.
+`'(q e e -q te te te h.)`. An object with the same name comes first. See "rhythm names" in Help.
+
 ## Repeated notes through MIDI
 
 When the same key is struck again on the same channel just as the previous note on it ends,

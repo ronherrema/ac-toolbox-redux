@@ -1,6 +1,6 @@
 {
   "name": "ac-toolbox-web",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "type": "module",
   "description": "AC Toolbox Web: an independent browser rebuild of Paul Berg's AC Toolbox, producing MIDI (private).",

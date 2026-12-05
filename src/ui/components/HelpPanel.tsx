@@ -28,6 +28,23 @@ interface Props {
 let cache: Promise<HelpEntry[]> | undefined;
 export const loadHelp = () => (cache ??= import('../help/help-data.json').then((m) => (m.default ?? m) as HelpEntry[]));
 
+/** Help for things this app adds to the original. */
+const APP_ENTRIES: HelpEntry[] = [{
+  name: 'rhythm names', kind: 'topic', signatures: [],
+  paragraphs: [
+    'Rhythm values can be written as note-value names instead of numbers, anywhere a number is expected (in a rhythm field, a list, or as an argument). They count in quarters: a quarter is 1, so the clock is the length of a quarter in milliseconds; (mm 120) gives a clock of 500.',
+    'w whole (4), h half (2), q quarter (1), e eighth (1/2), s sixteenth (1/4), x thirty-second (1/8).',
+    'A dot after the name makes it dotted, two dots double-dotted: q. is 1.5, q.. is 1.75. A t before the name makes it a triplet: te is 1/3, tq is 2/3 (t on its own is still true).',
+    'A minus in front makes a rest: -q, -h. Names joined with + are tied: h+e is 2.5, q+te is 1 1/3.',
+    "An object with the same name as a rhythm name comes first. This is an addition of this app; the original's rhythms are numbers.",
+  ],
+  examples: [
+    { n: 1, expr: "'(q e e -q te te te h.)" },
+    { n: 2, expr: "(for-example (random-choice '(q e e s -e)))" },
+    { n: 3, expr: "(fill-template data-section rhythm-names (mm 120) 8 '(q e e -q te te te h.) (walk c4 2) mf 1)" },
+  ],
+}];
+
 /** Help entries made with add-new-generator / -tool / -transformer and the -brief tools. */
 export function userHelpEntries(env: Environment): HelpEntry[] {
   return [...env.userHelp].map(([name, h]) => {
@@ -56,7 +73,7 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy, extra =
   userNames = new Set(extra.map((e) => e.name));
   const extraKey = JSON.stringify(extra);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const entries = useMemo(() => (base ? [...base.filter((e) => !userNames.has(e.name)), ...extra].sort((a, b) => a.name.localeCompare(b.name)) : null), [base, extraKey]);
+  const entries = useMemo(() => (base ? [...base.filter((e) => !userNames.has(e.name)), ...APP_ENTRIES, ...extra].sort((a, b) => a.name.localeCompare(b.name)) : null), [base, extraKey]);
   const [query, setQuery] = useState('');
   const [onlyWorking, setOnlyWorking] = useState(false);
   const [results, setResults] = useState<Record<string, { out: string; error?: boolean; plot?: number[][] }>>({});

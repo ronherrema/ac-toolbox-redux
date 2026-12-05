@@ -317,3 +317,16 @@ describe('repeated notes on the same key (playback)', () => {
     expect(mixed.filter((e) => e.key === 70 && e.kind === 'off')[0].time).toBe(1);
   });
 });
+
+describe('rhythm names', () => {
+  it('count in quarters, with dots, triplets, rests and ties', () => {
+    expect(ev("(list w h q e s x q. q.. te tq -q -h. h+e q+te)")).toBe('(4 2 1 0.5 0.25 0.125 1.5 1.75 0.333 0.667 -1 -3 2.5 1.333)');
+    expect(ev('t')).toBe('t');
+    const env = new Environment();
+    show(env, "(fill-template data-section rn (mm 120) 6 '(q e e -q te+q h.) 60 mf 1)");
+    expect(sectionOf(env, 'rn').notes.map((n) => [Math.round(n.start), Math.round(n.dur)])).toEqual([[0, 500], [500, 250], [750, 250], [1500, 667], [2167, 1500]]);
+    // An object with the same name comes first.
+    show(env, "(fill-template specify-stockpile q 60 62)");
+    expect(show(env, '(get-stockpile q)')).toBe('(60 62)');
+  });
+});

@@ -3,7 +3,7 @@
 
 import type { Ctx } from './context.js';
 import { AcError } from './errors.js';
-import { builtinNumber } from './symbols.js';
+import { builtinNumber, rhythmValue } from './symbols.js';
 import { type ClosureV, type Value, typeName, print } from './values.js';
 
 export interface Source {
@@ -95,6 +95,8 @@ export function toNum(x: Value, ctx: Ctx, what = 'value'): Num {
   if (x.t === 'sym') {
     const n = builtinNumber(x.name, ctx.env.prefs);
     if (n !== undefined) return { v: n, isInt: true };
+    const r = rhythmValue(x.name);
+    if (r !== undefined) return { v: r, isInt: Number.isInteger(r) };
   }
   throw new AcError(`${what} should be a number, got ${typeName(x)} ${print(x)}`);
 }
