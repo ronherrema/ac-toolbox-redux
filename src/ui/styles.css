@@ -59,15 +59,16 @@ body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -ap
 .split-objects { grid-area: split1; }
 .split-side { grid-area: split2; }
 .split-roll { grid-area: split3; }
-.splitter-h { cursor: row-resize; }
-.splitter-h::after { top: 2px; bottom: auto; left: 0; right: 0; width: auto; height: 2px; }
-body.resizing-rows .splitter-h::after { background: var(--accent); }
-body.resizing-rows { cursor: row-resize; user-select: none; }
 .splitter { cursor: col-resize; background: var(--panel); position: relative; touch-action: none; }
 .splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: var(--border); transition: background 0.1s; }
 .splitter:hover::after, .splitter:focus-visible::after, body.resizing .splitter::after { background: var(--accent); }
 .splitter:focus-visible { outline: none; }
 body.resizing { cursor: col-resize; user-select: none; }
+/* The bar above the piano roll lies horizontally: these come after the general bar rules. */
+.splitter.splitter-h { cursor: row-resize; }
+.splitter.splitter-h::after { top: 2px; bottom: auto; left: 0; right: 0; width: auto; height: 2px; }
+.splitter.splitter-h:hover::after, .splitter.splitter-h:focus-visible::after, body.resizing-rows .splitter.splitter-h::after { background: var(--accent); }
+body.resizing-rows { cursor: row-resize; user-select: none; }
 .side { position: relative; }
 .side-hide { position: absolute; top: 6px; right: 6px; width: 26px !important; height: 26px !important; z-index: 1; }
 .side-collapsed { padding: 6px 2px; align-items: center; gap: 10px; border-left: 1px solid var(--border); }
