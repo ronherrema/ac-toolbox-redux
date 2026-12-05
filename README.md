@@ -54,7 +54,8 @@ The engine, REPL and tests need only Node 20+; the app needs a browser.
 Drag the bars on either side of the editor to change the width of the objects list and of the
 values and expressions panel (double-click a bar for the default width; with a bar focused,
 the arrow keys move it, Shift for bigger steps). The chevron at the top right of that panel
-collapses it to a thin strip. The widths and the collapsed state are remembered in this
+collapses it to a thin strip. The bar along the top of the piano roll / events panel
+changes its height the same way. The widths and the collapsed state are remembered in this
 browser, like the piano roll's. The layout does not rearrange for small windows: below
 1300 × 640 pixels the page scrolls instead.
 

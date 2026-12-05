@@ -54,7 +54,7 @@ export function PianoRoll({ notes, ctrl = [], duration, prefs, position, selecti
       const c = canvas.current;
       if (!c) return;
       const dpr = window.devicePixelRatio || 1;
-      if (c.width !== size.w * dpr) { c.width = size.w * dpr; c.height = size.h * dpr; }
+      if (c.width !== Math.round(size.w * dpr) || c.height !== Math.round(size.h * dpr)) { c.width = Math.round(size.w * dpr); c.height = Math.round(size.h * dpr); }
       const g = c.getContext('2d')!;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, size.w, size.h);

@@ -51,12 +51,18 @@ body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -ap
   min-height: 640px;
   /* objects | bar | editor | bar | values and expressions; the widths are set by dragging the bars */
   grid-template-columns: var(--objects-w, 220px) 6px minmax(0, 1fr) 6px var(--side-w, 420px);
-  grid-template-rows: auto minmax(0, 1fr) minmax(240px, 38vh);
-  grid-template-areas: 'top top top top top' 'objects split1 editor split2 side' 'roll roll roll roll roll';
+  /* top bar | upper panels | bar | piano roll; the piano roll's height is set by dragging its bar */
+  grid-template-rows: auto minmax(0, 1fr) 6px var(--roll-h, 38vh);
+  grid-template-areas: 'top top top top top' 'objects split1 editor split2 side' 'split3 split3 split3 split3 split3' 'roll roll roll roll roll';
 }
 .app.side-hidden { grid-template-columns: var(--objects-w, 220px) 6px minmax(0, 1fr) 0 36px; }
 .split-objects { grid-area: split1; }
 .split-side { grid-area: split2; }
+.split-roll { grid-area: split3; }
+.splitter-h { cursor: row-resize; }
+.splitter-h::after { top: 2px; bottom: auto; left: 0; right: 0; width: auto; height: 2px; }
+body.resizing-rows .splitter-h::after { background: var(--accent); }
+body.resizing-rows { cursor: row-resize; user-select: none; }
 .splitter { cursor: col-resize; background: var(--panel); position: relative; touch-action: none; }
 .splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: var(--border); transition: background 0.1s; }
 .splitter:hover::after, .splitter:focus-visible::after, body.resizing .splitter::after { background: var(--accent); }
@@ -101,11 +107,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .side { grid-area: side; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; background: var(--panel); }
 .side h2, .values h2 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.04em; }
 .values { max-height: 40%; overflow: auto; }
-.app.roll-hidden { grid-template-rows: auto minmax(0, 1fr) auto; }
+.app.roll-hidden { grid-template-rows: auto minmax(0, 1fr) 0 auto; }
 .roll-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 button.chevron { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; margin-left: auto; flex-shrink: 0; color: var(--text); }
 button.chevron:hover { background: var(--grid); }
-.roll-panel { grid-area: roll; border-top: 1px solid var(--border); padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; background: var(--panel); }
+.roll-panel { grid-area: roll; padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; background: var(--panel); }
 .transport { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
 .transport > * { flex-shrink: 0; }
 .transport .info { flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

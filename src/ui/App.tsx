@@ -28,13 +28,18 @@ import { EventTable } from './components/EventTable.js';
 type Draft = ObjectRecord;
 const ROLL_KEY = 'data-sections.piano-roll';
 const LAYOUT_KEY = 'data-sections.layout';
-const DEFAULT_LAYOUT = { objects: 220, side: 420, sideHidden: false };
+const DEFAULT_LAYOUT = { objects: 220, side: 420, sideHidden: false, roll: 0 };
 type Layout = typeof DEFAULT_LAYOUT;
 const loadLayout = (): Layout => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') }; } catch { return { ...DEFAULT_LAYOUT }; } };
 /** The editor keeps at least this much room between the two side panels. */
 const EDITOR_MIN = 360;
 /** The layout's fixed minimum width (styles.css): narrower windows scroll instead. */
 const APP_MIN_W = 1300;
+const APP_MIN_H = 640;
+/** The upper panels keep at least this much height above the piano roll. */
+const UPPER_MIN = 200;
+/** The piano roll panel's default height: 38% of the window, at least 240 px. 0 in the layout means the default. */
+const defaultRollH = (h: number) => Math.max(240, Math.round(0.38 * h));
 type FieldErr = { field?: string; message: string } | null;
 
 const DS_FIELDS: { key: string; label: string; multiline: boolean; hint: string }[] = [
@@ -475,7 +480,15 @@ export function App() {
     return next;
   });
   const [winW, setWinW] = useState(() => Math.max(APP_MIN_W, window.innerWidth));
-  useEffect(() => { const f = () => setWinW(Math.max(APP_MIN_W, window.innerWidth)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  const [winH, setWinH] = useState(() => Math.max(APP_MIN_H, window.innerHeight));
+  useEffect(() => {
+    const f = () => { setWinW(Math.max(APP_MIN_W, window.innerWidth)); setWinH(Math.max(APP_MIN_H, window.innerHeight)); };
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  // The top bar is about 50 px; the upper panels keep UPPER_MIN.
+  const rollMax = Math.max(200, winH - 50 - 6 - UPPER_MIN);
+  const rollH = Math.min(layout.roll || defaultRollH(winH), rollMax);
   const sideShown = layout.sideHidden ? 0 : layout.side;
   const objectsMax = Math.max(160, Math.min(520, winW - sideShown - EDITOR_MIN - 12));
   const sideMax = Math.max(260, winW - layout.objects - EDITOR_MIN - 12);
@@ -945,7 +958,7 @@ export function App() {
   return (
     <div
       className={`app ${rollHidden ? 'roll-hidden' : ''} ${layout.sideHidden ? 'side-hidden' : ''}`}
-      style={{ '--objects-w': `${objectsW}px`, '--side-w': `${sideW}px` } as React.CSSProperties}
+      style={{ '--objects-w': `${objectsW}px`, '--side-w': `${sideW}px`, '--roll-h': `${rollH}px` } as React.CSSProperties}
     >
       <header className="topbar">
         <h1>Data Sections <span className="version">v{__APP_VERSION__}</span></h1>
@@ -1246,6 +1259,10 @@ export function App() {
         copy={(expr) => { setReplText(expr.replace(/\s*\n\s*/g, ' ')); setLayout({ sideHidden: false }); setHelp((h) => ({ ...h })); }}
       />
 
+      {!rollHidden && (
+        <Splitter className="split-roll" orientation="horizontal" label="Height of the piano roll" value={rollH} min={160} max={rollMax} direction={-1}
+          onChange={(h) => setLayout({ roll: h })} onReset={() => setLayout({ roll: 0 })} />
+      )}
       <section className="roll-panel" aria-label="Piano roll and playback">
         <div className="transport">
           {record?.type === 'sound-file' && record.output ? (
