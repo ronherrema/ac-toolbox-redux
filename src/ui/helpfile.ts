@@ -30,8 +30,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export function helpFile(entries: HelpEntry[], o: HelpFileOptions): { name: string; text: string; mime: string } {
   const chosen = entries.filter((e) => keep(e, o.types));
   if (!chosen.length) throw new Error(`No help entries for ${o.types.join(', ')}`);
-  const title = `Data Sections help (${o.types.join(', ')})`;
-  const prose = 'The help of Data Sections: functions and topics in alphabetical order. Examples can be copied into the expressions box.';
+  const title = `AC Toolbox Web help (${o.types.join(', ')})`;
+  const prose = 'The help of AC Toolbox Web (an independent browser rebuild of Paul Berg\'s AC Toolbox): functions and topics in alphabetical order. Examples can be copied into the expressions box.';
   const brief = (e: HelpEntry) => lookupFn(e.name)?.summary ?? e.paragraphs[0]?.split(/(?<=\.)\s/)[0] ?? '';
   if (!o.html) {
     const body = chosen.map((e) => o.brief

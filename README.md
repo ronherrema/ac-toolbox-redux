@@ -1,10 +1,8 @@
-# data-sections
+# AC Toolbox Web
 
-A private browser rebuild of the data-section side of an algorithmic composition
-toolbox, producing MIDI. This repository holds **all six phases**: the engine core, data
-sections, stockpiles, shapes and masks, MIDI file export, Web MIDI playback, projects, the
-interface, and most of the generator and tool library.
-See the build spec doc for the full plan.
+An independent browser rebuild of Paul Berg's AC Toolbox, made with his permission, producing
+MIDI. It is separate from the original: a reimplementation for the browser, without Csound and
+OSC. For private use; not to be published.
 
 ## Run the app
 
@@ -30,7 +28,7 @@ the current project and asks before replacing any with the same name.
 
 When `npm run dev` starts it prints the version and the folder it is serving, and the same
 version appears next to the title and in the browser tab. Each archive unpacks into a folder
-named after its version (e.g. `data-sections-0.2.5`). If you delete a folder, open a new terminal
+named after its version (e.g. `ac-toolbox-web-0.8.0`; earlier ones were `data-sections-…`). If you delete a folder, open a new terminal
 or `cd` into the new one: a terminal left inside a deleted folder keeps serving the old files.
 
 Work is saved in the browser automatically (environment files come in phase 4). Web MIDI

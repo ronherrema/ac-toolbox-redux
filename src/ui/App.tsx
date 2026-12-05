@@ -961,7 +961,7 @@ export function App() {
       style={{ '--objects-w': `${objectsW}px`, '--side-w': `${sideW}px`, '--roll-h': `${rollH}px` } as React.CSSProperties}
     >
       <header className="topbar">
-        <h1>Data Sections <span className="version">v{__APP_VERSION__}</span></h1>
+        <h1 title="An independent browser rebuild of Paul Berg's AC Toolbox, made with his permission">AC Toolbox Web <span className="version">v{__APP_VERSION__}</span></h1>
         <ProjectBar
           env={env}
           name={project.name}

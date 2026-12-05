@@ -42,7 +42,7 @@ export function ProjectBar({ env, name, dirty, onProject, notify }: Props) {
     const pname = saveName.trim() || 'untitled';
     const only = chosen.size === all.length ? undefined : [...chosen];
     const text = serializeProject(env, pname, __APP_VERSION__, only);
-    const file = await saveTextFile(text, safeFileName(pname) + PROJECT_EXTENSION, 'Data Sections project');
+    const file = await saveTextFile(text, safeFileName(pname) + PROJECT_EXTENSION, 'AC Toolbox Web project');
     if (!file) return;
     dialog.current?.close();
     const partial = only ? ` (${only.length} of ${all.length} objects)` : '';
