@@ -2,6 +2,7 @@
 // and sends the notes, controller values and program changes with timestamps.
 
 import type { Step } from '../engine/index.js';
+import { REPEAT_GAP_MS } from '../engine/midi/events.js';
 import { browserTimers, LOOKAHEAD_MS, START_DELAY_MS, TICK_MS, type MidiOut, type Timers } from './player.js';
 
 export class StreamPlayer {
@@ -38,7 +39,9 @@ export class StreamPlayer {
             this.lastAt = Math.max(this.lastAt, t);
           }
           for (const n of s.notes) {
-            const on = this.startAt + n.start, off = on + Math.max(1, n.dur);
+            // Each note ends a little early, so that a note-off never shares its timestamp with
+            // the next note-on of the same key (see REPEAT_GAP_MS): the order is not kept.
+            const on = this.startAt + n.start, off = on + Math.max(Math.min(n.dur, 1), n.dur - REPEAT_GAP_MS);
             for (const p of Array.isArray(n.pitch) ? n.pitch : [n.pitch]) {
               const key = Math.max(0, Math.min(127, Math.round(p))), vel = Math.max(1, Math.min(127, Math.round(n.vel)));
               const id = `${n.ch}:${key}`;

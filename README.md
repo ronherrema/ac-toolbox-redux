@@ -49,6 +49,23 @@ npm run extract-examples   # regenerate fixtures/reference-examples.json
 
 The engine, REPL and tests need only Node 20+; the app needs a browser.
 
+## Layout
+
+Drag the bars on either side of the editor to change the width of the objects list and of the
+values and expressions panel (double-click a bar for the default width; with a bar focused,
+the arrow keys move it, Shift for bigger steps). The chevron at the top right of that panel
+collapses it to a thin strip. The widths and the collapsed state are remembered in this
+browser, like the piano roll's. The layout does not rearrange for small windows: below
+1300 × 640 pixels the page scrolls instead.
+
+## Repeated notes through MIDI
+
+When the same key is struck again on the same channel just as the previous note on it ends,
+playback ends that note 2 ms early. Messages with the same timestamp can reach a synth out of
+order (Chromium on Linux does this), and a note-off arriving just after the new note-on cuts
+the new note off (Pianoteq shows it clearly). Streams end every note 2 ms early for the same
+reason. Exported MIDI files keep the exact durations.
+
 ## Keyboard
 
 | Keys | Does |

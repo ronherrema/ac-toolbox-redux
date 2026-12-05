@@ -4,11 +4,12 @@ import {
   isSectionType, isSectionRecord, lookupFn, signature, type ControllerOutput, type ObjectMode, type ObjectRecord, type ObjectType,
   type SchemeOutput, type SectionOutput, type Value, isStreamType, streamRunner, noteName, NeedFile,
 } from '../engine/index.js';
-import { toEvents } from '../engine/midi/events.js';
+import { REPEAT_GAP_MS, toEvents } from '../engine/midi/events.js';
 import { writeMidi } from '../engine/midi/write.js';
 import { allNotesOff, Player, type MidiOut } from '../io/player.js';
 import { StreamPlayer } from '../io/streamplayer.js';
 import { LivePanel } from './components/LivePanel.js';
+import { Splitter } from './components/Splitter.js';
 import { openBinaryFile, pickProjectFile, withFileName } from './files.js';
 import { wavBytes, type SoundOutput } from '../engine/lib/rules.js';
 import { instrumentLabel, instrumentNames, SOUNDFONT_ID, SOUNDFONT_NAME, soundfontOut } from '../io/soundfont.js';
@@ -26,6 +27,14 @@ import { EventTable } from './components/EventTable.js';
 
 type Draft = ObjectRecord;
 const ROLL_KEY = 'data-sections.piano-roll';
+const LAYOUT_KEY = 'data-sections.layout';
+const DEFAULT_LAYOUT = { objects: 220, side: 420, sideHidden: false };
+type Layout = typeof DEFAULT_LAYOUT;
+const loadLayout = (): Layout => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') }; } catch { return { ...DEFAULT_LAYOUT }; } };
+/** The editor keeps at least this much room between the two side panels. */
+const EDITOR_MIN = 360;
+/** The layout's fixed minimum width (styles.css): narrower windows scroll instead. */
+const APP_MIN_W = 1300;
 type FieldErr = { field?: string; message: string } | null;
 
 const DS_FIELDS: { key: string; label: string; multiline: boolean; hint: string }[] = [
@@ -457,6 +466,21 @@ export function App() {
     return !h;
   });
 
+  // Widths of the objects list and the right-hand panel (values and expressions), and
+  // whether that panel is collapsed; remembered per browser.
+  const [layout, setLayoutState] = useState<Layout>(loadLayout);
+  const setLayout = (patch: Partial<Layout>) => setLayoutState((l) => {
+    const next = { ...l, ...patch };
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
+  const [winW, setWinW] = useState(() => Math.max(APP_MIN_W, window.innerWidth));
+  useEffect(() => { const f = () => setWinW(Math.max(APP_MIN_W, window.innerWidth)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  const sideShown = layout.sideHidden ? 0 : layout.side;
+  const objectsMax = Math.max(160, Math.min(520, winW - sideShown - EDITOR_MIN - 12));
+  const sideMax = Math.max(260, winW - layout.objects - EDITOR_MIN - 12);
+  const objectsW = Math.min(layout.objects, objectsMax), sideW = Math.min(layout.side, sideMax);
+
   // Help
   const [help, setHelp] = useState<{ open: boolean; topic?: string }>({ open: false });
   const openHelp = (topic?: string) => setHelp({ open: true, topic: topic?.trim() || undefined });
@@ -761,7 +785,7 @@ export function App() {
       setNotice((n) => (n.startsWith('Loading instruments') ? '' : n));
     }
     player.current = new Player(out);
-    const { events } = toEvents(section.notes, { articulation: env.prefs.articulation ?? 0 }, section.ctrl);
+    const { events } = toEvents(section.notes, { articulation: env.prefs.articulation ?? 0, repeatGapMs: REPEAT_GAP_MS }, section.ctrl);
     player.current.play(events, {
       // Without a selection the whole section loops, from 0 to its full length.
       from: selection?.[0], to: selection?.[1] ?? section.duration, loop,
@@ -919,7 +943,10 @@ export function App() {
   void version;
 
   return (
-    <div className={`app ${rollHidden ? 'roll-hidden' : ''}`}>
+    <div
+      className={`app ${rollHidden ? 'roll-hidden' : ''} ${layout.sideHidden ? 'side-hidden' : ''}`}
+      style={{ '--objects-w': `${objectsW}px`, '--side-w': `${sideW}px` } as React.CSSProperties}
+    >
       <header className="topbar">
         <h1>Data Sections <span className="version">v{__APP_VERSION__}</span></h1>
         <ProjectBar
@@ -1009,6 +1036,8 @@ export function App() {
         </ul>
       </nav>
 
+      <Splitter className="split-objects" label="Width of the objects list" value={objectsW} min={160} max={objectsMax} direction={1}
+        onChange={(w) => setLayout({ objects: w })} onReset={() => setLayout({ objects: DEFAULT_LAYOUT.objects })} />
       <main className="editor" aria-label="Object editor">
         {draft ? (
           <>
@@ -1132,7 +1161,24 @@ export function App() {
         )}
       </main>
 
+      {!layout.sideHidden && (
+        <Splitter className="split-side" label="Width of the values and expressions panel" value={sideW} min={260} max={sideMax} direction={-1}
+          onChange={(w) => setLayout({ side: w })} onReset={() => setLayout({ side: DEFAULT_LAYOUT.side })} />
+      )}
+      {layout.sideHidden ? (
+        <aside className="side side-collapsed" aria-label="Values and expressions (collapsed)">
+          <button className="chevron" onClick={() => setLayout({ sideHidden: false })} aria-expanded={false}
+            aria-label="Show values and expressions" title="Show values and expressions">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+          <span className="side-collapsed-label">Expressions</span>
+        </aside>
+      ) : (
       <aside className="side" aria-label="Values and expressions">
+        <button className="chevron side-hide" onClick={() => setLayout({ sideHidden: true })} aria-expanded={true}
+          aria-label="Hide values and expressions" title="Hide values and expressions">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
         {record && record.output && !section && (
           <div className="values">
             <h2>{record.name}</h2>
@@ -1174,6 +1220,7 @@ export function App() {
           </div>
         </div>
       </aside>
+      )}
 
       {dialog === 'object-order' && (
         <ObjectOrderDialog
@@ -1196,7 +1243,7 @@ export function App() {
         onNavigate={(name) => setHelp({ open: true, topic: name })}
         run={runExample}
         extra={userHelpEntries(env)}
-        copy={(expr) => { setReplText(expr.replace(/\s*\n\s*/g, ' ')); setHelp((h) => ({ ...h })); }}
+        copy={(expr) => { setReplText(expr.replace(/\s*\n\s*/g, ' ')); setLayout({ sideHidden: false }); setHelp((h) => ({ ...h })); }}
       />
 
       <section className="roll-panel" aria-label="Piano roll and playback">

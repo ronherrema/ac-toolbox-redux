@@ -301,3 +301,19 @@ describe('rules, wilhelmus and communities', () => {
     expect(sectionOf(env, 'gc').notes.length).toBe(12);
   });
 });
+
+describe('repeated notes on the same key (playback)', () => {
+  it('ends a note before the same key is struck again, so the note-off is sent first', () => {
+    // Three repeated c4s, each starting where the previous one ends (0.1 + 0.2 style float sums too).
+    const notes = [0, 100.00000000000001, 200].map((start) => ({ start, dur: 100, pitch: 60, vel: 64, ch: 1 }));
+    const live = toEvents(notes, { repeatGapMs: 2 }).events.map((e) => [e.time, e.kind]);
+    expect(live).toEqual([[0, 'on'], [98.00000000000001, 'off'], [100.00000000000001, 'on'], [198, 'off'], [200, 'on'], [300, 'off']]);
+    // Files keep the notes exact (ordered off-before-on in the same tick).
+    const file = toEvents(notes).events.map((e) => [Math.round(e.time), e.kind]);
+    expect(file).toEqual([[0, 'on'], [100, 'off'], [100, 'on'], [200, 'off'], [200, 'on'], [300, 'off']]);
+    // A different key or channel is left alone; a very short note keeps at least half of its time.
+    const mixed = toEvents([{ start: 0, dur: 100, pitch: 60, vel: 64, ch: 1 }, { start: 100, dur: 100, pitch: 62, vel: 64, ch: 1 }, { start: 0, dur: 2, pitch: 70, vel: 64, ch: 1 }, { start: 2, dur: 2, pitch: 70, vel: 64, ch: 1 }], { repeatGapMs: 2 }).events;
+    expect(mixed.filter((e) => e.key === 60 && e.kind === 'off')[0].time).toBe(100);
+    expect(mixed.filter((e) => e.key === 70 && e.kind === 'off')[0].time).toBe(1);
+  });
+});

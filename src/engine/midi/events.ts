@@ -16,7 +16,17 @@ export interface MidiEvent {
 export interface EventOptions {
   /** ms subtracted from every duration (the original's midi-articulation); default 0 */
   articulation?: number;
+  /**
+   * For live playback: when a key is struck again on the same channel just as (or before)
+   * the previous note on it ends, end that note this many ms before the new one starts.
+   * Messages with the same timestamp can reach a synth out of order (Chromium on Linux), and
+   * a note-off arriving just after the new note-on cuts the new note off. Default 0 (files).
+   */
+  repeatGapMs?: number;
 }
+
+/** The gap used for playback through Web MIDI. */
+export const REPEAT_GAP_MS = 2;
 
 export interface EventList { events: MidiEvent[]; warnings: string[] }
 
@@ -44,12 +54,14 @@ export function toEvents(notes: Note[], opts: EventOptions = {}, ctrl: Ctrl[] = 
   raw.sort((a, b) => a.on - b.on || a.ch - b.ch || a.key - b.key);
   const sounding = new Map<string, Raw>();
   const kept: Raw[] = [];
+  const gap = Math.max(0, opts.repeatGapMs ?? 0);
   for (const r of raw) {
     const id = `${r.ch}:${r.key}`;
     const prev = sounding.get(id);
-    if (prev && prev.off > r.on) {
-      if (prev.on === r.on) { prev.off = Math.max(prev.off, r.off); prev.vel = Math.max(prev.vel, r.vel); continue; }
-      prev.off = r.on;
+    if (prev && prev.on === r.on && prev.off > r.on) { prev.off = Math.max(prev.off, r.off); prev.vel = Math.max(prev.vel, r.vel); continue; }
+    if (prev && prev.off > r.on - gap) {
+      // End the earlier note before the new one starts (by GAP, keeping at least half of it).
+      prev.off = gap ? Math.max(prev.on + (r.on - prev.on) / 2, r.on - gap) : r.on;
     }
     sounding.set(id, r);
     kept.push(r);
