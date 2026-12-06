@@ -3,6 +3,13 @@
 
 import { AcError, type Span } from './errors.js';
 import { float, int, kw, list, NIL, str, sym, type Value } from './values.js';
+import { rhythmValue } from './symbols.js';
+
+/** VALUE*N, e.g. e*5 or -q*2 or 1/3*3: N copies of a number or rhythm name (an addition of this app). */
+const REPEAT_RE = /^(.+)\*(\d+)$/;
+const MAX_REPEAT = 10000;
+interface Repeat { repeat: Value; n: number }
+const isRepeat = (x: unknown): x is Repeat => typeof x === 'object' && x !== null && 'repeat' in x;
 
 /** Source positions of read forms (lists and atoms), for error messages. */
 export const spans = new WeakMap<object, Span>();
@@ -21,6 +28,8 @@ function normalise(text: string): string {
 
 export class Reader {
   private i = 0;
+  /** inside a quoted form: VALUE*N copies are spliced into the list */
+  private quoted = 0;
   readonly text: string;
   constructor(text: string) {
     this.text = normalise(text);
@@ -32,7 +41,8 @@ export class Reader {
     for (;;) {
       this.skip();
       if (this.i >= this.text.length) return out;
-      out.push(this.read());
+      const at = this.i;
+      out.push(this.unrepeat(this.read(), at));
     }
   }
 
@@ -70,7 +80,10 @@ export class Reader {
         if (this.i >= s.length) throw new AcError('Missing ) — this ( is never closed', { start, end: start + 1 });
         if (s[this.i] === ')') { this.i++; break; }
         // dotted pairs are not used by the toolbox; a lone "." is an error
-        items.push(this.read());
+        const at = this.i;
+        const x = this.read();
+        if (isRepeat(x) && this.quoted > 0) for (let k = 0; k < x.n; k++) items.push(x.repeat);
+        else items.push(this.unrepeat(x, at));
       }
       return this.mark(items.length ? list(items) : list([]), start);
     }
@@ -80,7 +93,11 @@ export class Reader {
     }
     if (c === "'" || c === '`' || c === '‘' || c === '’') {
       this.i++;
-      const quoted = this.read();
+      this.quoted++;
+      let quoted: Value;
+      try { quoted = this.read(); } finally { this.quoted--; }
+      // 'e*5 quotes the list of five
+      if (isRepeat(quoted)) quoted = list(Array(quoted.n).fill(quoted.repeat));
       return this.mark(list([sym('quote'), quoted]), start);
     }
     if (c === '#' && s[this.i + 1] === '\\') {
@@ -114,7 +131,22 @@ export class Reader {
     while (j < s.length && !isWs(s[j]) && !DELIMS.has(s[j])) j++;
     const tok = s.slice(this.i, j);
     this.i = j;
+    const r = REPEAT_RE.exec(tok);
+    if (r) {
+      const base = parseAtom(r[1]);
+      if ((base.t === 'int' || base.t === 'float' || (base.t === 'sym' && rhythmValue(base.name) !== undefined))) {
+        const n = parseInt(r[2], 10);
+        if (n < 1 || n > MAX_REPEAT) throw new AcError(`${tok}: the count should be 1 to ${MAX_REPEAT}`, { start, end: j });
+        return { repeat: base, n } as unknown as Value;
+      }
+    }
     return this.mark(parseAtom(tok), start);
+  }
+
+  /** Outside a quoted list, e*5 stands for the quoted list (e e e e e). */
+  private unrepeat(x: Value, at: number): Value {
+    if (!isRepeat(x)) return x;
+    return this.mark(list([sym('quote'), list(Array(x.n).fill(x.repeat))]), at);
   }
 }
 

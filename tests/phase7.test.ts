@@ -330,3 +330,18 @@ describe('rhythm names', () => {
     expect(show(env, '(get-stockpile q)')).toBe('(60 62)');
   });
 });
+
+describe('repeating with a star', () => {
+  it('splices N copies into a quoted list, and is a list on its own', () => {
+    expect(ev("'(q e*5 h)")).toBe('(q e e e e e h)');
+    expect(ev('e*3')).toBe('(e e e)');
+    expect(ev("'(-e*2 q.*2 1/3*3 2*2)")).toBe('(-e -e q. q. 0.333 0.333 0.333 2 2)');
+    expect(ev("(for-example (otf e*4 * 0.5) :number 4)")).toBe('(0.25 0.25 0.25 0.25)');
+    // Other symbols with a star are left alone.
+    expect(ev("'(a*3 * ** 3*x)")).toBe('(a*3 * ** 3*x)');
+    expect(() => ev("'(e*0)")).toThrow(/count should be 1/);
+    const env = new Environment();
+    show(env, "(fill-template data-section st 1000 7 '(q e*5 h) 60 mf 1)");
+    expect(sectionOf(env, 'st').notes.map((n) => n.start)).toEqual([0, 1000, 1500, 2000, 2500, 3000, 3500]);
+  });
+});

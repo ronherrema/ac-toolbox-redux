@@ -62,7 +62,13 @@ browser, like the piano roll's. The layout does not rearrange for small windows:
 Rhythms can be written as note-value names, counted in quarters (clock = a quarter in ms,
 e.g. `(mm 120)`): `w` 4, `h` 2, `q` 1, `e` 1/2, `s` 1/4, `x` 1/8; dotted `q.` 1.5 and `q..` 1.75;
 triplets `te` 1/3 and `tq` 2/3; rests `-q`; ties `h+e`. They work wherever a number does, e.g.
-`'(q e e -q te te te h.)`. An object with the same name comes first. See "rhythm names" in Help.
+`'(q e e -q te te te h.)`. A star repeats: `e*5` is five eighths, so `'(q e*5 h)` is
+`(q e e e e e h)` (also `-e*2`, `q.*3`, `1/3*3`). An object with the same name comes first. See "rhythm names" in Help.
+
+## Expressions box
+
+Enter evaluates; Up and Down bring back earlier entries, as in a terminal (Down past the
+newest returns to what you were typing). The last 200 are kept in this browser.
 
 ## Repeated notes through MIDI
 

@@ -22,6 +22,11 @@ interface Props {
   language?: 'lisp' | 'javascript';
   /** a taller editor, for code */
   tall?: boolean;
+  /**
+   * Up / Down on a single-line field: earlier (-1) or later (+1) entries, as in a terminal.
+   * Returns the text to show, or undefined to leave the field alone.
+   */
+  onHistory?: (dir: -1 | 1, current: string) => string | undefined;
 }
 
 /** The name around the cursor, e.g. random-value in (random-value 1 10). */
@@ -63,11 +68,11 @@ const theme = EditorView.theme({
 });
 
 /** A Lisp expression editor with bracket matching. */
-export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel, clearOnSubmit = false, onHelp, language = 'lisp', tall = false }: Props) {
+export function ExprField({ value, onChange, onSubmit, placeholder, multiline = true, ariaLabel, clearOnSubmit = false, onHelp, language = 'lisp', tall = false, onHistory }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>();
-  const cb = useRef({ onChange, onSubmit, onHelp });
-  cb.current = { onChange, onSubmit, onHelp };
+  const cb = useRef({ onChange, onSubmit, onHelp, onHistory });
+  cb.current = { onChange, onSubmit, onHelp, onHistory };
 
   // Clearing here, not through the parent's state: if React batches the typing and the
   // reset together, the value prop never changes and the field would keep its text.
@@ -75,6 +80,14 @@ export function ExprField({ value, onChange, onSubmit, placeholder, multiline = 
     const text = v.state.doc.toString();
     cb.current.onSubmit?.(text);
     if (clearOnSubmit && text.trim()) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: '' } });
+    return true;
+  };
+
+  /** Replace the text with an earlier or later entry, the cursor at its end. */
+  const browse = (v: EditorView, dir: -1 | 1) => {
+    const text = cb.current.onHistory?.(dir, v.state.doc.toString());
+    if (text === undefined) return false;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text }, selection: { anchor: text.length } });
     return true;
   };
 
@@ -87,7 +100,11 @@ export function ExprField({ value, onChange, onSubmit, placeholder, multiline = 
           history(),
           keymap.of([
             { key: 'Mod-Enter', run: (v) => submit(v) },
-            ...(multiline ? [] : [{ key: 'Enter', run: (v: EditorView) => submit(v) }]),
+            ...(multiline ? [] : [
+              { key: 'Enter', run: (v: EditorView) => submit(v) },
+              { key: 'ArrowUp', run: (v: EditorView) => browse(v, -1) },
+              { key: 'ArrowDown', run: (v: EditorView) => browse(v, 1) },
+            ]),
             ...defaultKeymap,
             ...historyKeymap,
           ]),

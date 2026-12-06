@@ -36,12 +36,14 @@ const APP_ENTRIES: HelpEntry[] = [{
     'w whole (4), h half (2), q quarter (1), e eighth (1/2), s sixteenth (1/4), x thirty-second (1/8).',
     'A dot after the name makes it dotted, two dots double-dotted: q. is 1.5, q.. is 1.75. A t before the name makes it a triplet: te is 1/3, tq is 2/3 (t on its own is still true).',
     'A minus in front makes a rest: -q, -h. Names joined with + are tied: h+e is 2.5, q+te is 1 1/3.',
+    "A star and a count repeat a name or number: e*5 is five eighths. In a quoted list it is spliced in, '(q e*5 h) being (q e e e e e h); on its own, e*5 is the list (e e e e e). It works for rests, dots, ties and numbers too: -e*2, q.*3, 1/3*3.",
     "An object with the same name as a rhythm name comes first. This is an addition of this app; the original's rhythms are numbers.",
   ],
   examples: [
     { n: 1, expr: "'(q e e -q te te te h.)" },
     { n: 2, expr: "(for-example (random-choice '(q e e s -e)))" },
     { n: 3, expr: "(fill-template data-section rhythm-names (mm 120) 8 '(q e e -q te te te h.) (walk c4 2) mf 1)" },
+    { n: 4, expr: "'(q e*5 -e s*4 h)" },
   ],
 }];
 
@@ -161,6 +163,7 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy, extra =
                   <li><kbd>Alt-.</kbd> all notes off on every channel (stuck notes)</li>
                   <li><kbd>Ctrl/Cmd-Enter</kbd> in a field: make · Ctrl/Cmd-click Make: specify without making</li>
                   <li><kbd>Alt-/</kbd> help for the name at the cursor (or this window)</li>
+                  <li><kbd>Up</kbd> / <kbd>Down</kbd> in the expressions box: earlier entries, as in a terminal</li>
                   <li><strong>Live</strong> (top right): stream sliders, test values and a MIDI input for streams</li>
                   <li>Alt is Option on a Mac. No shortcut uses Ctrl/Cmd letters or function keys.</li>
                 </ul>

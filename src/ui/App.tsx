@@ -28,6 +28,8 @@ import { EventTable } from './components/EventTable.js';
 type Draft = ObjectRecord;
 const ROLL_KEY = 'data-sections.piano-roll';
 const LAYOUT_KEY = 'data-sections.layout';
+const HISTORY_KEY = 'data-sections.repl-history';
+const HISTORY_MAX = 200;
 const DEFAULT_LAYOUT = { objects: 220, side: 420, sideHidden: false, roll: 0 };
 type Layout = typeof DEFAULT_LAYOUT;
 const loadLayout = (): Layout => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') }; } catch { return { ...DEFAULT_LAYOUT }; } };
@@ -895,9 +897,32 @@ export function App() {
     setNotice(`Exported ${record.name}.mid (format ${format}, ${bpm} bpm).${warnings.length ? ' ' + warnings.join('. ') + '.' : ''}`);
   };
 
+  // Earlier entries of the expressions box (newest last), kept in this browser, and where
+  // Up / Down have got to: entries.length means the line being typed (kept in historyDraft).
+  const replHistory = useRef<string[]>((() => { try { const h = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]'); return Array.isArray(h) ? h.filter((x) => typeof x === 'string') : []; } catch { return []; } })());
+  const historyPos = useRef(replHistory.current.length);
+  const historyDraft = useRef('');
+  const remember = (text: string) => {
+    const h = replHistory.current;
+    if (h[h.length - 1] !== text) h.push(text);
+    if (h.length > HISTORY_MAX) h.splice(0, h.length - HISTORY_MAX);
+    historyPos.current = h.length;
+    historyDraft.current = '';
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(h)); } catch { /* private mode */ }
+  };
+  const browseHistory = (dir: -1 | 1, current: string): string | undefined => {
+    const h = replHistory.current;
+    if (historyPos.current === h.length) historyDraft.current = current;
+    const next = historyPos.current + dir;
+    if (next < 0 || next > h.length) return undefined;
+    historyPos.current = next;
+    return next === h.length ? historyDraft.current : h[next];
+  };
+
   const runRepl = (current?: string) => {
     const text = (current ?? replText).trim();
     if (!text) return;
+    remember(text);
     try {
       const ctx = new Ctx(env);
       ctx.interactive = true;
@@ -1228,7 +1253,7 @@ export function App() {
             ))}
           </div>
           <div className="repl-input">
-            <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} clearOnSubmit onHelp={openHelp} multiline={false} placeholder="Type an expression and press Enter" ariaLabel="Expression to evaluate" />
+            <ExprField value={replText} onChange={setReplText} onSubmit={(t) => runRepl(t)} clearOnSubmit onHelp={openHelp} onHistory={browseHistory} multiline={false} placeholder="Type an expression and press Enter (Up / Down: earlier ones)" ariaLabel="Expression to evaluate" />
             <button onClick={() => runRepl()}>Evaluate</button>
           </div>
         </div>
