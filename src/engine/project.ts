@@ -43,7 +43,7 @@ export function parseProject(text: string): ProjectFile {
   let data: unknown;
   try { data = JSON.parse(text); } catch { throw new ProjectError('This is not a project file (it is not valid JSON).'); }
   const f = data as Partial<ProjectFile>;
-  if (!f || f.format !== PROJECT_FORMAT) throw new ProjectError('This is not an AC Toolbox Web project file.');
+  if (!f || f.format !== PROJECT_FORMAT) throw new ProjectError('This is not an AC Toolbox Redux project file.');
   if (typeof f.version !== 'number' || f.version > PROJECT_VERSION) {
     throw new ProjectError(`This project was saved by a newer version (file format ${f.version}); update the app to open it.`);
   }

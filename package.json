@@ -1,9 +1,9 @@
 {
-  "name": "ac-toolbox-web",
-  "version": "0.8.2",
+  "name": "ac-toolbox-redux",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
-  "description": "AC Toolbox Web: an independent browser rebuild of Paul Berg's AC Toolbox, producing MIDI (private).",
+  "description": "AC Toolbox Redux: an independent browser rebuild of Paul Berg's AC Toolbox, producing MIDI (private).",
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
@@ -14,7 +14,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "predev": "node -e \"console.log('\\n  AC Toolbox Web v' + require('./package.json').version + '\\n  folder: ' + process.cwd() + '\\n')\""
+    "predev": "node -e \"console.log('\\n  AC Toolbox Redux v' + require('./package.json').version + '\\n  folder: ' + process.cwd() + '\\n')\""
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

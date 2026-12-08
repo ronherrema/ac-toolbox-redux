@@ -149,7 +149,7 @@ export function HelpPanel({ open, topic, onClose, onNavigate, run, copy, extra =
             topic ? <p className="empty">No help for “{topic}”. Try the search on the left.</p> : (
               <div className="help-intro">
                 <h2>Help</h2>
-                <p className="muted">AC Toolbox Web is an independent browser rebuild of Paul Berg&apos;s AC Toolbox, made with his permission. The help texts are from the original&apos;s function reference.</p>
+                <p className="muted">AC Toolbox Redux is an independent browser rebuild of Paul Berg&apos;s AC Toolbox, made with his permission. The help texts are from the original&apos;s function reference.</p>
                 <p>{entries.filter((e) => e.kind === 'function').length} functions and {entries.filter((e) => e.kind === 'topic').length} topics from the function reference. Search on the left, or:</p>
                 <ul>
                   <li>type <code>(show-help 'random-value)</code> in the expressions box;</li>

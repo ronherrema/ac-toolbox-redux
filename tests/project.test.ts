@@ -57,7 +57,7 @@ describe('project files', () => {
 
   it.each([
     ['not json', /not valid JSON/],
-    ['{"format":"something-else"}', /not an AC Toolbox Web project/],
+    ['{"format":"something-else"}', /not an AC Toolbox Redux project/],
     ['{"format":"data-sections-project","version":99,"records":[]}', /newer version/],
     ['{"format":"data-sections-project","version":1,"records":[{"name":"x y","type":"stockpile","input":{}}]}', /no valid name/],
     ['{"format":"data-sections-project","version":1,"records":[{"name":"x","type":"note-structure","input":{}}]}', /cannot open/],

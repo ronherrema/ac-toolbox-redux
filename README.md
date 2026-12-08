@@ -1,4 +1,4 @@
-# AC Toolbox Web
+# AC Toolbox Redux
 
 An independent browser rebuild of Paul Berg's AC Toolbox, made with his permission, producing
 MIDI. It is separate from the original: a reimplementation for the browser, without Csound and
@@ -28,7 +28,7 @@ the current project and asks before replacing any with the same name.
 
 When `npm run dev` starts it prints the version and the folder it is serving, and the same
 version appears next to the title and in the browser tab. Each archive unpacks into a folder
-named after its version (e.g. `ac-toolbox-web-0.8.0`; earlier ones were `data-sections-…`). If you delete a folder, open a new terminal
+named after its version (e.g. `ac-toolbox-redux-0.8.0`; earlier ones were `data-sections-…`). If you delete a folder, open a new terminal
 or `cd` into the new one: a terminal left inside a deleted folder keeps serving the old files.
 
 Work is saved in the browser automatically (environment files come in phase 4). Web MIDI
@@ -46,6 +46,12 @@ npm run extract-examples   # regenerate fixtures/reference-examples.json
 ```
 
 The engine, REPL and tests need only Node 20+; the app needs a browser.
+
+## Versions
+
+The name stays AC Toolbox Redux; each release is a git tag (`v0.9.0`, `v0.8.2`, ...) and a
+GitHub release. The version shown next to the title comes from `package.json`. To make a new
+release: change `"version"` in `package.json`, commit, then `git tag v0.9.1 && git push --tags`.
 
 ## Layout
 
